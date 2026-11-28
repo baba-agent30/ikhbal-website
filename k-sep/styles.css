@@ -243,9 +243,9 @@ tr:last-child td { border-bottom: none; }
   position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%) translateY(200%);
   background: var(--navy); color: #fff; padding: .75rem 1.1rem; border-radius: 999px;
   font-weight: 600; font-size: .92rem; box-shadow: 0 4px 16px rgba(0,0,0,.3);
-  transition: transform .25s ease; z-index: 50; max-width: 92vw; text-align: center;
+  transition: transform .25s ease, visibility 0s .25s; visibility: hidden; z-index: 50; max-width: 92vw; text-align: center;
 }
-.toast.show { transform: translateX(-50%) translateY(0); }
+.toast.show { transform: translateX(-50%) translateY(0); visibility: visible; transition: transform .25s ease, visibility 0s 0s; }
 
 /* ============ LANDING (gaya referensi: gelap + emas + krem) ============ */
 body.landing .topbar, body.landing .footer { display: none; }
@@ -426,3 +426,7 @@ body.landing main { max-width: none; padding: 0; }
 .lx-card-tag { color: var(--muted); font-size: .8rem; margin: 0; }
 .btn-wa { background: #25d366; color: #fff; }
 .btn-wa:hover { background: #1fb857; color: #fff; }
+
+/* v9 — foto studio premium (revisi Ade, 28 Nov 2026): latar gelap, bukan putih. */
+.lx-card-img.dark { background: #141414; }
+.lx-detail-img.dark img { background: #141414; }

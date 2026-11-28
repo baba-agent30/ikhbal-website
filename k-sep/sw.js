@@ -1,5 +1,5 @@
 /* K-SEP Parfum — Service Worker (app shell, cache-first) */
-const CACHE = 'ksep-v8'; // naikkan tiap deploy supaya HP yang sudah install ambil file baru
+const CACHE = 'ksep-v9'; // naikkan tiap deploy supaya HP yang sudah install ambil file baru
 const ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,12 @@ const ASSETS = [
   './hero.jpg',
   './hero-dark.jpg',
   './produk-botol.jpg',
-  './satin.jpg'
+  './satin.jpg',
+  './botol-10ml.png',
+  './botol-20ml.png',
+  './botol-30ml.png',
+  './botol-50ml.png',
+  './botol-100ml.png'
 ];
 
 self.addEventListener('install', (event) => {

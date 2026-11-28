@@ -9,8 +9,12 @@
 'use strict';
 
 const DB_KEY = 'ksep_db_v1';
-const SIZES = ['20', '30', '50', '100']; // ml
-const POINTS = { '20': 5, '30': 10, '50': 15, '100': 20 }; // poin per botol
+const SIZES = ['10', '20', '30', '50', '100']; // ml
+// Harga PATOKAN per ukuran (aturan Ade, 28 Nov 2026) — sama untuk semua varian.
+const SIZE_PRICE = { '10': 20000, '20': 30000, '30': 45000, '50': 65000, '100': 115000 };
+const SIZE_IMG = { '10': 'botol-10ml.png', '20': 'botol-20ml.png', '30': 'botol-30ml.png', '50': 'botol-50ml.png', '100': 'botol-100ml.png' };
+const POINTS = { '10': 2, '20': 5, '30': 10, '50': 15, '100': 20 }; // poin per botol
+const sizePrice = (s) => SIZE_PRICE[s] || 0; // harga selalu dari tabel ukuran, bukan dari data produk
 const POINTS_TARGET = 50;      // poin untuk potongan
 const POINTS_REWARD = 10000;   // Rp potongan per 50 poin
 const LOW_STOCK = 2;           // stok <= ini = menipis
@@ -61,10 +65,11 @@ const Store = {
           image: 'produk-botol.jpg', badge: '', tag: 'Segar & Feminin',
           notes: 'Melati, jeruk, musk lembut. Aroma segar dan feminin, cocok dipakai siang hari.',
           sizes: {
-            '20': { price: 25000, stock: 5 },
-            '30': { price: 35000, stock: 4 },
-            '50': { price: 55000, stock: 3, compare: 75000 },
-            '100': { price: 95000, stock: 2 }
+            '10': { price: 20000, stock: 5 },
+            '20': { price: 30000, stock: 5 },
+            '30': { price: 45000, stock: 4 },
+            '50': { price: 65000, stock: 3, compare: 75000 },
+            '100': { price: 115000, stock: 2 }
           }
         },
         {
@@ -72,10 +77,11 @@ const Store = {
           image: 'produk-botol.jpg', badge: '', tag: 'Berat & Mewah',
           notes: 'Oud, amber, vanila. Aroma berat dan mewah, tahan lama untuk acara malam.',
           sizes: {
-            '20': { price: 35000, stock: 3 },
+            '10': { price: 20000, stock: 5 },
+            '20': { price: 30000, stock: 3 },
             '30': { price: 45000, stock: 0 },
-            '50': { price: 75000, stock: 6 },
-            '100': { price: 135000, stock: 4 }
+            '50': { price: 65000, stock: 6 },
+            '100': { price: 115000, stock: 4 }
           }
         },
         {
@@ -83,10 +89,11 @@ const Store = {
           image: 'produk-botol.jpg', badge: '', tag: 'Segar & Energik',
           notes: 'Lemon, bergamot, mint. Aroma citrus yang segar dan energik.',
           sizes: {
-            '20': { price: 20000, stock: 8 },
-            '30': { price: 30000, stock: 7 },
-            '50': { price: 45000, stock: 5 },
-            '100': { price: 80000, stock: 1 }
+            '10': { price: 20000, stock: 5 },
+            '20': { price: 30000, stock: 8 },
+            '30': { price: 45000, stock: 7 },
+            '50': { price: 65000, stock: 5 },
+            '100': { price: 115000, stock: 1 }
           }
         }
       ],
@@ -129,11 +136,39 @@ const Store = {
     (this.db.products || []).forEach((p) => {
       if (!p.image || OLD_IMGS.includes(p.image)) { p.image = 'produk-botol.jpg'; changed = true; }
     });
+    // Harga patokan per ukuran (revisi Ade, 28 Nov 2026): harga hanya ditentukan
+    // ukuran, sama untuk semua varian. Samakan harga tersimpan ke tabel + tambah
+    // ukuran 10 ml (stok awal 5) bila belum ada.
+    (this.db.products || []).forEach((p) => {
+      if (!p.sizes || typeof p.sizes !== 'object') p.sizes = {};
+      SIZES.forEach((s) => {
+        const slot = p.sizes[s];
+        if (!slot) { p.sizes[s] = { price: SIZE_PRICE[s], stock: s === '10' ? 5 : 0 }; changed = true; }
+        else if (slot.price !== SIZE_PRICE[s]) { slot.price = SIZE_PRICE[s]; changed = true; }
+      });
+    });
     // PIN admin diganti ke 0606 (perintah user 28 Nov 2026) — hanya bila masih PIN lama 1234.
     if (this.db.pin === '1234') { this.db.pin = '0606'; changed = true; }
     // Tulis langsung tanpa save(): migrasi TIDAK BOLEH menaikkan cap updatedAt atau
     // menjadwalkan push — kalau tidak, data lama di HP ini menimpa cloud (bug v7).
     if (changed) localStorage.setItem(DB_KEY, JSON.stringify(this.db));
+  },
+
+  ensurePrices() {
+    // Dipanggil sekali setelah sinkron awal selesai (boot): bila data yang baru
+    // ditarik dari cloud masih bawa harga lama, samakan ke tabel + dorong ke cloud.
+    // (Migrasi di load() tidak boleh push — lihat bug v7 — jadi konvergensi cloud
+    // dilakukan di sini, setelah pullOrPush selesai dan data lokal sudah lengkap.)
+    let changed = false;
+    (this.db.products || []).forEach((p) => {
+      if (!p.sizes) return;
+      SIZES.forEach((s) => {
+        const slot = p.sizes[s];
+        if (slot && slot.price !== SIZE_PRICE[s]) { slot.price = SIZE_PRICE[s]; changed = true; }
+      });
+    });
+    if (changed) this.save();
+    return changed;
   },
 
   save() {
@@ -206,9 +241,10 @@ const Store = {
       const slot = p.sizes[it.size];
       if (!slot) throw new Error('Ukuran tidak tersedia');
       if (slot.stock < it.qty) throw new Error('Stok ' + p.name + ' ' + it.size + ' ml tidak cukup (sisa ' + slot.stock + ')');
+      const price = sizePrice(it.size);
       return {
         productId: p.id, productName: p.name, size: it.size, qty: it.qty,
-        unitPrice: slot.price, total: slot.price * it.qty,
+        unitPrice: price, total: price * it.qty,
         points: (POINTS[it.size] || 0) * it.qty
       };
     });
@@ -334,8 +370,8 @@ const Cart = {
   lines() {
     return this.items.map((it) => {
       const p = Store.getProduct(it.productId);
-      const slot = p && p.sizes[it.size];
-      return { ...it, product: p, price: slot ? slot.price : 0, total: slot ? slot.price * it.qty : 0 };
+      const price = sizePrice(it.size);
+      return { ...it, product: p, price, total: price * it.qty };
     }).filter((ln) => ln.product);
   },
   total() { return this.lines().reduce((a, ln) => a + ln.total, 0); }
@@ -358,15 +394,16 @@ function route() {
   const h = location.hash || '#/katalog';
   const parts = h.replace(/^#\//, '').split('/');
   const page = parts[0] || 'katalog';
-  const isLanding = page === 'katalog' || page === 'produk';
+  const isLanding = page === 'katalog' || page === 'produk' || page === 'ukuran';
   document.body.classList.toggle('landing', isLanding);
   stopPromoTimer();
   closeCart();
-  $$('.topnav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || (page === 'produk' && a.dataset.nav === 'katalog')));
+  $$('.topnav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || ((page === 'produk' || page === 'ukuran') && a.dataset.nav === 'katalog')));
   const view = $('#view');
   window.scrollTo(0, 0);
   if (page === 'katalog') return renderKatalog(view);
-  if (page === 'produk') return renderDetail(view, parts[1]);
+  if (page === 'ukuran') return renderUkuran(view, parts[1]);
+  if (page === 'produk') return renderDetail(view, parts[1], parts[2]);
   if (page === 'admin') return renderAdmin(view, parts[1] || 'dashboard');
   renderKatalog(view);
 }
@@ -391,8 +428,8 @@ function cheapestInStock(p) {
   let best = null;
   SIZES.forEach((s) => {
     const slot = p.sizes[s];
-    if (slot && slot.stock > 0 && (!best || slot.price < best.price)) {
-      best = { size: s, price: slot.price, compare: slot.compare || 0 };
+    if (slot && slot.stock > 0 && (!best || sizePrice(s) < best.price)) {
+      best = { size: s, price: sizePrice(s), compare: slot.compare || 0 };
     }
   });
   return best;
@@ -564,6 +601,8 @@ function renderProductGrid(view) {
   const products = Store.products(true).filter((p) => !q || p.name.toLowerCase().includes(q) || (p.notes || '').toLowerCase().includes(q));
   const grid = $('#productGrid', view);
   const empty = $('#searchEmpty', view);
+  grid.hidden = !q;
+  if (!q) { grid.innerHTML = ''; empty.hidden = true; return; }
   if (products.length === 0) {
     grid.innerHTML = '';
     empty.hidden = false;
@@ -605,6 +644,73 @@ function renderProductGrid(view) {
   /* Tombol [data-add] TIDAK di-bind di sini — ditangani delegasi klik di Init (tetap jalan walau grid di-render ulang habis cari). */
 }
 
+/* ---------------- Katalog ukuran (revisi Ade, 28 Nov 2026): pilih ukuran dulu, baru varian ---------------- */
+function renderSizeGrid(view) {
+  const q = catalogQuery.trim();
+  const grid = $('#sizeGrid', view);
+  grid.hidden = q.length > 0;
+  if (q) return;
+  grid.innerHTML = SIZES.map((s) => {
+    const ready = Store.products(true).filter((p) => p.sizes[s] && p.sizes[s].stock > 0).length;
+    return `
+    <article class="lx-card">
+      <a class="lx-card-img dark" href="#/ukuran/${s}">
+        <img src="${esc(SIZE_IMG[s])}" alt="Parfum ${s} ml" loading="lazy">
+      </a>
+      <div class="lx-card-body">
+        <h3><a href="#/ukuran/${s}">Parfum ${s} ml</a></h3>
+        <p class="lx-price"><strong>${rupiah(sizePrice(s))}</strong> <span class="lx-from">/ botol</span></p>
+        <p class="lx-card-tag">${POINTS[s]} poin / botol &bull; ${ready} varian ready</p>
+        <a class="btn lx-btn-gold lx-btn-cart" href="#/ukuran/${s}">Lihat Varian &rarr;</a>
+      </div>
+    </article>`;
+  }).join('');
+}
+
+/* Halaman per ukuran: daftar semua varian + status Ready/Habis ukuran itu. */
+function renderUkuran(view, ml) {
+  if (!SIZES.includes(ml)) {
+    view.innerHTML = '<div class="empty">Ukuran tidak ditemukan.</div><p><a class="btn btn-ghost btn-block" href="#/katalog">Kembali ke Katalog</a></p>';
+    return;
+  }
+  const variants = Store.products(true);
+  view.innerHTML = `
+  ${landingNav()}
+  <div class="wrap lx-detail">
+    <p><a href="#/katalog">&larr; Kembali ke Katalog</a></p>
+    <div class="lx-detail-img dark"><img src="${esc(SIZE_IMG[ml])}" alt="Parfum ${ml} ml"></div>
+    <div class="panel">
+      <h1>Parfum ${ml} ml</h1>
+      <p class="lx-price"><strong>${rupiah(sizePrice(ml))}</strong> / botol &bull; ${POINTS[ml]} poin / botol</p>
+      <p class="muted">Pilih varian di bawah ini &mdash; yang Ready bisa langsung dipesan, yang Habis sedang kosong.</p>
+    </div>
+    <div class="panel">
+      <h2>Pilih Varian</h2>
+      ${variants.length === 0 ? '<div class="empty">Belum ada varian parfum.</div>' : `
+      <div class="list">
+        ${variants.map((p) => {
+          const slot = p.sizes[ml];
+          const ready = slot && slot.stock > 0;
+          return `<div class="item">
+            <div class="item-head">
+              <div><strong>${esc(p.name)}</strong>${p.isContoh ? ' <span class="badge contoh">Contoh</span>' : ''}<br>
+              <span class="muted">${esc(p.tag || '')}${p.notes ? ' &mdash; ' + esc(p.notes) : ''}</span></div>
+              <span class="badge ${ready ? 'ready' : 'out'}">${ready ? 'Ready' : 'Habis'}</span>
+            </div>
+            <div class="item-meta">${ready ? 'Stok: ' + slot.stock + ' botol &bull; ' + rupiah(sizePrice(ml)) : 'Stok kosong untuk ukuran ini'}</div>
+            <div class="btn-row" style="margin-top:.6rem">
+              ${ready
+                ? `<a class="btn btn-primary" href="#/produk/${p.id}/${ml}">Pilih Varian &rarr;</a>`
+                : '<a class="btn btn-ghost" aria-disabled="true" style="opacity:.45;pointer-events:none">Habis</a>'}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`}
+    </div>
+  </div>`;
+  bindLanding(view);
+}
+
 function bindLanding(view) {
   $$('[data-scroll]', view).forEach((b) => b.addEventListener('click', () => scrollToId(b.dataset.scroll)));
   const searchBtn = $('#btnSearchToggle', view);
@@ -616,6 +722,7 @@ function bindLanding(view) {
   const searchInput = $('#searchInput', view);
   if (searchInput) searchInput.addEventListener('input', () => {
     catalogQuery = searchInput.value;
+    renderSizeGrid(view);
     renderProductGrid(view);
   });
   const vidBtn = $('#btnWatchVideo', view);
@@ -666,11 +773,12 @@ function renderKatalog(view) {
   <section class="lx-catalog" id="sec-katalog">
     <div class="wrap">
       <h2 class="lx-sec-title"><span class="lx-line"></span>Katalog Parfum<span class="lx-line"></span></h2>
-      <p class="lx-sec-sub">Temukan aroma terbaik untuk gaya hidup Anda</p>
+      <p class="lx-sec-sub">Pilih ukuran botol dulu, lalu pilih varian favoritmu</p>
       <div class="lx-search" id="searchBar">
         <input id="searchInput" type="search" placeholder="Cari parfum... (contoh: oud, melati)" value="${esc(catalogQuery)}">
       </div>
-      <div class="lx-grid" id="productGrid"></div>
+      <div class="lx-grid" id="sizeGrid"></div>
+      <div class="lx-grid" id="productGrid" hidden></div>
       <div class="empty" id="searchEmpty" hidden>Tidak ada parfum yang cocok dengan pencarianmu.</div>
     </div>
   </section>
@@ -697,9 +805,9 @@ function renderKatalog(view) {
     <div class="wrap">
       <h2 class="lx-sec-title"><span class="lx-line"></span>Tentang K-SEP<span class="lx-line"></span></h2>
       <p class="lx-sec-sub">Parfum isi ulang premium, segar sepanjang hari</p>
-      <p class="lx-about-text">K-SEP Parfum adalah parfum isi ulang premium dalam ukuran 20, 30, 50, dan 100 ml. Setiap botol diisi dengan aroma pilihan yang wanginya tahan 8&ndash;12 jam. Belanja di sini juga mengumpulkan poin: setiap botol memberi 5&ndash;20 poin, dan 50 poin bisa ditukar potongan Rp10.000. Mau jualan juga? Kami open reseller &mdash; hubungi admin untuk harga khusus.</p>
+      <p class="lx-about-text">K-SEP Parfum adalah parfum isi ulang premium dalam ukuran 10, 20, 30, 50, dan 100 ml. Setiap botol diisi dengan aroma pilihan yang wanginya tahan 8&ndash;12 jam. Belanja di sini juga mengumpulkan poin: setiap botol memberi 2&ndash;20 poin, dan 50 poin bisa ditukar potongan Rp10.000. Mau jualan juga? Kami open reseller &mdash; hubungi admin untuk harga khusus.</p>
       <div class="lx-about-cards">
-        <div class="lx-about-card"><strong>4 Ukuran</strong><span>20 / 30 / 50 / 100 ml</span></div>
+        <div class="lx-about-card"><strong>5 Ukuran</strong><span>10 / 20 / 30 / 50 / 100 ml</span></div>
         <div class="lx-about-card"><strong>Sistem Poin</strong><span>50 poin = Rp10rb off</span></div>
         <div class="lx-about-card"><strong>Open Reseller</strong><span>Harga khusus reseller</span></div>
       </div>
@@ -728,10 +836,10 @@ function renderKatalog(view) {
       <p class="lx-sec-sub">Yang sering ditanyakan tentang K-SEP Parfum</p>
       <div class="lx-faq-list">
         <details><summary>Apakah parfumnya original?</summary><p>Ya. K-SEP memakai bibit parfum kualitas premium 100% original quality &mdash; bukan campuran asal. Wanginya tahan 8&ndash;12 jam.</p></details>
-        <details><summary>Bagaimana cara memesan?</summary><p>Pilih parfum di katalog, klik &ldquo;Tambah ke Keranjang&rdquo;, lalu buka keranjang dan isi nama + nomor WhatsApp. Admin akan menghubungimu untuk konfirmasi dan pembayaran.</p></details>
-        <details><summary>Bagaimana sistem poin bekerja?</summary><p>Setiap botol memberi poin: 20 ml = 5 poin, 30 ml = 10 poin, 50 ml = 15 poin, 100 ml = 20 poin. Kumpulkan 50 poin untuk potongan Rp10.000.</p></details>
+        <details><summary>Bagaimana cara memesan?</summary><p>Pilih ukuran di katalog, pilih varian yang Ready, lalu isi form pemesanan (nama + nomor WhatsApp). Bisa juga lewat keranjang: tambah beberapa parfum, lalu checkout sekaligus. Admin akan menghubungimu untuk konfirmasi dan pembayaran.</p></details>
+        <details><summary>Bagaimana sistem poin bekerja?</summary><p>Setiap botol memberi poin: 10 ml = 2 poin, 20 ml = 5 poin, 30 ml = 10 poin, 50 ml = 15 poin, 100 ml = 20 poin. Kumpulkan 50 poin untuk potongan Rp10.000.</p></details>
         <details><summary>Apakah bisa jadi reseller?</summary><p>Bisa. K-SEP open reseller dengan harga khusus. Hubungi admin lewat WhatsApp untuk info lengkap.</p></details>
-        <details><summary>Ukuran apa saja yang tersedia?</summary><p>Tersedia 20, 30, 50, dan 100 ml. Stok tiap ukuran tampil di halaman produk &mdash; kalau habis, tombolnya tidak bisa diklik.</p></details>
+        <details><summary>Ukuran apa saja yang tersedia?</summary><p>Tersedia 10, 20, 30, 50, dan 100 ml. Pilih ukuran di katalog, lalu pilih varian &mdash; varian yang habis tidak bisa dipilih.</p></details>
       </div>
     </div>
   </section>
@@ -753,23 +861,26 @@ function renderKatalog(view) {
       <a href="#/admin">Admin</a>
     </div>
   </footer>`;
+  renderSizeGrid(view);
   renderProductGrid(view);
   bindLanding(view);
 }
 
 /* ---------------- Detail + Form Order ---------------- */
-function renderDetail(view, productId) {
+function renderDetail(view, productId, preSize) {
   const p = Store.getProduct(productId);
   if (!p || !p.active) {
     view.innerHTML = '<div class="empty">Parfum tidak ditemukan atau sudah tidak aktif.</div><p><a class="btn btn-ghost btn-block" href="#/katalog">Kembali ke Katalog</a></p>';
     return;
   }
   const available = SIZES.filter((s) => p.sizes[s] && p.sizes[s].stock > 0);
+  // Ukuran yang dipilih dari halaman ukuran (revisi Ade) — preselect, bukan ukuran termurah.
+  const firstSize = (SIZES.includes(preSize) && p.sizes[preSize] && p.sizes[preSize].stock > 0) ? preSize : available[0];
   view.innerHTML = `
   ${landingNav()}
   <div class="wrap lx-detail">
     <p><a href="#/katalog">&larr; Kembali ke Katalog</a></p>
-    <div class="lx-detail-img">${productVisual(p, 0)}</div>
+    <div class="lx-detail-img dark"><img id="detailImg" src="${esc(firstSize ? SIZE_IMG[firstSize] : (p.image || 'produk-botol.jpg'))}" alt="${esc(p.name)}"></div>
     <div class="panel">
       <div>${stockBadge(p)} ${p.isContoh ? '<span class="badge contoh">Contoh</span>' : ''} ${p.badge ? '<span class="badge contoh">' + esc(p.badge) + '</span>' : ''}</div>
       <h1>${esc(p.name)}</h1>
@@ -779,10 +890,10 @@ function renderDetail(view, productId) {
         ${SIZES.map((s) => {
           const slot = p.sizes[s];
           const dis = !slot || slot.stock <= 0;
-          return `<label class="size-opt ${dis ? 'disabled' : ''} ${!dis && s === available[0] ? 'selected' : ''}">
-            <input type="radio" name="size" value="${s}" ${dis ? 'disabled' : ''} ${!dis && s === available[0] ? 'checked' : ''}>
+          return `<label class="size-opt ${dis ? 'disabled' : ''} ${!dis && s === firstSize ? 'selected' : ''}">
+            <input type="radio" name="size" value="${s}" ${dis ? 'disabled' : ''} ${!dis && s === firstSize ? 'checked' : ''}>
             <span class="sz">${s} ml</span>
-            <span class="pr">${slot ? rupiah(slot.price) : '-'}</span>
+            <span class="pr">${slot ? rupiah(sizePrice(s)) : '-'}</span>
             <span class="pr">${dis ? 'Habis' : 'Stok: ' + slot.stock}</span>
           </label>`;
         }).join('')}
@@ -822,7 +933,7 @@ function renderDetail(view, productId) {
     const size = (document.querySelector('input[name="size"]:checked') || {}).value;
     const qty = Math.max(1, parseInt($('#fQty').value, 10) || 1);
     const slot = size && p.sizes[size];
-    $('#fTotal').value = slot ? rupiah(slot.price * qty) : '-';
+    $('#fTotal').value = slot ? rupiah(sizePrice(size) * qty) : '-';
     $('#pointsLine').textContent = slot
       ? 'Poin yang kamu dapat: ' + ((POINTS[size] || 0) * qty) + ' poin (' + size + ' ml = ' + POINTS[size] + ' poin/botol)'
       : '';
@@ -832,6 +943,9 @@ function renderDetail(view, productId) {
       if (el.classList.contains('disabled')) return;
       $$('#sizePicker .size-opt').forEach((x) => x.classList.remove('selected'));
       el.classList.add('selected');
+      const img = $('#detailImg');
+      const sz = el.querySelector('input').value;
+      if (img && SIZE_IMG[sz]) img.src = SIZE_IMG[sz];
       updateTotal();
     });
   });
@@ -1014,7 +1128,7 @@ function adminProduk() {
           </div>
           <div class="item-meta">${SIZES.map((s) => {
             const slot = p.sizes[s];
-            return slot ? s + ' ml: ' + rupiah(slot.price) + ' (stok ' + slot.stock + ')' : s + ' ml: -';
+            return slot ? s + ' ml: ' + rupiah(sizePrice(s)) + ' (stok ' + slot.stock + ')' : s + ' ml: -';
           }).join(' • ')}</div>
           <div class="btn-row" style="margin-top:.6rem">
             <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
@@ -1046,7 +1160,7 @@ function productForm(p) {
       ${SIZES.map((s) => `
         <fieldset><legend>${s} ml</legend>
           <div class="field-row">
-            <div><label>Harga (Rp)</label><input type="number" min="0" step="500" data-price="${s}" value="${p.sizes[s].price}"></div>
+            <div><label>Harga (Rp) — patokan per ukuran</label><input type="number" min="0" step="500" data-price="${s}" value="${sizePrice(s)}" readonly></div>
             <div><label>Stok (botol)</label><input type="number" min="0" step="1" data-stock="${s}" value="${p.sizes[s].stock}"></div>
           </div>
           <label>Harga coret / sebelum diskon (Rp, opsional)</label>
@@ -1105,7 +1219,7 @@ function adminStok() {
           ${SIZES.map((s) => {
             const slot = p.sizes[s] || { price: 0, stock: 0 };
             return `<div class="stock-cell">
-              <span class="sz">${s} ml</span> — ${rupiah(slot.price)}<br>
+              <span class="sz">${s} ml</span> — ${rupiah(sizePrice(s))}<br>
               <span class="badge ${slot.stock > 0 ? 'ready' : 'out'}">${slot.stock > 0 ? 'Ready' : 'Habis'}</span>
               <div class="row">
                 <button class="btn btn-ghost btn-sm" data-dec="${p.id}:${s}">−</button>
@@ -1452,7 +1566,7 @@ function bindProductForm(view, existing) {
     SIZES.forEach((s) => {
       const cmp = parseInt($(`[data-compare="${s}"]`, view).value, 10) || 0;
       p.sizes[s] = {
-        price: Math.max(0, parseInt($(`[data-price="${s}"]`, view).value, 10) || 0),
+        price: sizePrice(s), // harga patokan per ukuran — sama untuk semua varian
         stock: Math.max(0, parseInt($(`[data-stock="${s}"]`, view).value, 10) || 0),
         compare: cmp > 0 ? cmp : 0
       };
@@ -1636,7 +1750,7 @@ const SB = {
 Store.load();
 // Sinkron Supabase dulu (maks ~4 dtk), baru render pertama — supaya tampilan
 // pertama sudah data terbaru. Bila offline/gagal, route tetap jalan dengan data lokal.
-SB.init().catch(() => {}).finally(() => route());
+SB.init().catch(() => {}).finally(() => { Store.ensurePrices(); route(); });
 const _btnCartClose = $('#btnCartClose');
 if (_btnCartClose) _btnCartClose.addEventListener('click', closeCart);
 const _cartOverlay = $('#cartOverlay');
