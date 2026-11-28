@@ -1243,8 +1243,10 @@ function bindOrderActions(view) {
 function adminStok() {
   return `
     <p class="muted">Ubah stok per ukuran. Stok 0 otomatis tampil <strong>Habis</strong> di katalog.</p>
+    <div class="lx-search" style="max-width:none;margin:0 0 .9rem"><input id="stokSearch" type="search" placeholder="Cari parfum... (contoh: melati, oud)"></div>
+    <div id="stokList">
     ${Store.db.products.map((p) => `
-      <div class="panel">
+      <div class="panel" data-stokname="${esc(p.name.toLowerCase())}">
         <h3>${esc(p.name)} ${p.active ? '' : '<span class="badge inactive">Nonaktif</span>'}</h3>
         <div class="stock-row">
           ${SIZES.map((s) => {
@@ -1261,6 +1263,8 @@ function adminStok() {
           }).join('')}
         </div>
       </div>`).join('')}
+    </div>
+    <div class="empty" id="stokEmpty" hidden>Tidak ada parfum yang cocok dengan pencarianmu.</div>
     <p><button class="btn btn-primary btn-block" id="btnSaveStock">Simpan Semua Stok</button></p>`;
 }
 
@@ -1295,6 +1299,8 @@ function renderRiwayat(view) {
 
 /* --- Rekapan --- */
 function adminRekapan() {
+  const today = todayStr();
+  const first = today.slice(0, 8) + '01';
   return `
     <label for="rcPeriod">Periode</label>
     <select id="rcPeriod">
@@ -1302,7 +1308,12 @@ function adminRekapan() {
       <option value="7d">7 hari terakhir</option>
       <option value="30d">30 hari terakhir</option>
       <option value="month">Bulan ini</option>
+      <option value="custom">Rentang tanggal...</option>
     </select>
+    <div class="field-row" id="rcCustom" hidden style="margin-top:.6rem">
+      <div><label for="rcFrom">Dari tanggal</label><input type="date" id="rcFrom" value="${first}"></div>
+      <div><label for="rcTo">Sampai tanggal</label><input type="date" id="rcTo" value="${today}"></div>
+    </div>
     <div id="rcOut" style="margin-top:.9rem"></div>`;
 }
 
@@ -1319,7 +1330,19 @@ function periodRange(key) {
 
 function renderRekapan(view) {
   const key = $('#rcPeriod', view).value;
-  const [from, to] = periodRange(key);
+  const custom = $('#rcCustom', view);
+  if (custom) custom.hidden = key !== 'custom';
+  let from, to;
+  if (key === 'custom') {
+    from = $('#rcFrom', view).value || todayStr();
+    to = $('#rcTo', view).value || todayStr();
+  } else {
+    [from, to] = periodRange(key);
+  }
+  if (from > to) {
+    $('#rcOut', view).innerHTML = '<div class="empty">Tanggal awal tidak boleh lebih dari tanggal akhir.</div>';
+    return;
+  }
   const r = Store.recap(from, to);
   const rows = Object.entries(r.perProduct).sort((a, b) => b[1].qty - a[1].qty);
   $('#rcOut', view).innerHTML = `
@@ -1335,16 +1358,50 @@ function renderRekapan(view) {
       <thead><tr><th>Parfum</th><th>Botol</th><th>Pemasukan</th></tr></thead>
       <tbody>${rows.map(([name, v]) => `<tr><td>${esc(name)}</td><td>${v.qty}</td><td>${rupiah(v.income)}</td></tr>`).join('')}</tbody>
     </table></div>` : '<div class="empty">Belum ada data di periode ini.</div>'}
-    <p style="margin-top:.8rem"><button class="btn btn-navy" id="rcCsv">Export CSV</button></p>`;
+    <p style="margin-top:.8rem"><button class="btn btn-navy" id="rcCsv">Export CSV</button> <button class="btn btn-navy" id="rcPdf">Rekapan PDF</button></p>`;
   $('#rcCsv', view).addEventListener('click', () => {
     const lines = ['No Order,Tanggal,Parfum,Ukuran (ml),Qty,Harga Satuan,Total,Customer,Status'];
     r.list.forEach((o) => {
       const cells = [o.no, o.createdAt.slice(0, 10), o.productName, o.size, o.qty, o.unitPrice, o.total, o.customerName, o.status];
       lines.push(cells.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(','));
     });
+    lines.push('');
+    lines.push('"Total order",' + r.total);
+    lines.push('"Order Selesai",' + r.selesai);
+    lines.push('"Total Penjualan (Selesai)",' + r.income);
     download('ksep-rekapan-' + from + '-sd-' + to + '.csv', lines.join('\n'), 'text/csv');
     toast('CSV rekapan diunduh');
   });
+  $('#rcPdf', view).addEventListener('click', () => openRekapanPdf(from, to, r));
+}
+
+/* --- Rekapan PDF (jendela cetak — simpan sebagai PDF dari dialog print) --- */
+function openRekapanPdf(from, to, r) {
+  const rows = Object.entries(r.perProduct).sort((a, b) => b[1].qty - a[1].qty);
+  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Rekapan K-SEP ${from} s.d. ${to}</title><style>
+    body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:24px;font-size:13px}
+    h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:18px 0 6px}
+    .muted{color:#555}.stats{margin:10px 0}
+    table{width:100%;border-collapse:collapse;margin-top:6px}
+    th,td{border:1px solid #999;padding:5px 7px;text-align:left}
+    th{background:#eee}td.n,th.n{text-align:right}
+    @media print{body{margin:8px}}
+  </style></head><body>
+    <h1>Rekapan Penjualan K-SEP</h1>
+    <p class="muted">Periode: ${from} s.d. ${to}</p>
+    <p class="stats"><strong>Total order:</strong> ${r.total} &nbsp;•&nbsp; <strong>Selesai:</strong> ${r.selesai} &nbsp;•&nbsp; <strong>Total Penjualan (Selesai):</strong> ${rupiah(r.income)}</p>
+    <h2>Per Parfum</h2>
+    ${rows.length ? `<table><thead><tr><th>Parfum</th><th class="n">Botol</th><th class="n">Pemasukan</th></tr></thead><tbody>${rows.map(([name, v]) => `<tr><td>${esc(name)}</td><td class="n">${v.qty}</td><td class="n">${rupiah(v.income)}</td></tr>`).join('')}</tbody></table>` : '<p>Belum ada data di periode ini.</p>'}
+    <h2>Daftar Order</h2>
+    ${r.list.length ? `<table><thead><tr><th>No Order</th><th>Tanggal</th><th>Parfum</th><th>Ukuran</th><th class="n">Qty</th><th class="n">Total</th><th>Customer</th><th>Status</th></tr></thead><tbody>${r.list.map((o) => `<tr><td>${esc(o.no)}</td><td>${o.createdAt.slice(0, 10)}</td><td>${esc(o.productName)}</td><td>${o.size} ml</td><td class="n">${o.qty}</td><td class="n">${rupiah(o.total)}</td><td>${esc(o.customerName)}</td><td>${esc(o.status)}</td></tr>`).join('')}</tbody></table>` : '<p>Belum ada order di periode ini.</p>'}
+    <p class="muted">Pemasukan hanya dihitung dari order berstatus Selesai. Dicetak dari Admin K-SEP.</p>
+  </body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) { toast('Izinkan popup untuk membuka Rekapan PDF'); return; }
+  w.document.write(html);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 400);
 }
 
 /* --- Pengaturan --- */
@@ -1475,6 +1532,19 @@ function bindAdmin(view, tab) {
     }));
   }
   if (tab === 'stok') {
+    // Pencarian stok: sembunyikan panel yang tidak cocok (tanpa render ulang, supaya editan belum disimpan tidak hilang).
+    const stokSearch = $('#stokSearch', view);
+    if (stokSearch) stokSearch.addEventListener('input', () => {
+      const q = stokSearch.value.trim().toLowerCase();
+      let visible = 0;
+      $$('#stokList .panel', view).forEach((panel) => {
+        const hit = !q || (panel.dataset.stokname || '').includes(q);
+        panel.hidden = !hit;
+        if (hit) visible++;
+      });
+      const empty = $('#stokEmpty', view);
+      if (empty) empty.hidden = visible > 0;
+    });
     $$('[data-inc]', view).forEach((b) => b.addEventListener('click', () => {
       const input = $(`[data-stockinput="${b.dataset.inc}"]`, view);
       input.value = Math.max(0, (parseInt(input.value, 10) || 0) + 1);
@@ -1503,6 +1573,10 @@ function bindAdmin(view, tab) {
   if (tab === 'rekapan') {
     renderRekapan(view);
     $('#rcPeriod', view).addEventListener('change', () => renderRekapan(view));
+    ['change', 'input'].forEach((ev) => {
+      $('#rcFrom', view).addEventListener(ev, () => renderRekapan(view));
+      $('#rcTo', view).addEventListener(ev, () => renderRekapan(view));
+    });
   }
   if (tab === 'pengaturan') {
     $('#promoForm', view).addEventListener('submit', (ev) => {
