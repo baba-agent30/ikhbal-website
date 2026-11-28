@@ -287,6 +287,21 @@ const Store = {
     return o;
   },
 
+  clearAllOrders() {
+    // Bersihkan order test: kembalikan stok order yang belum Batal, hapus semua order, reset nomor order.
+    this.db.orders.forEach((o) => {
+      if (o.status === 'Batal') return; // stoknya sudah dikembalikan saat dibatalkan
+      const lines = o.items && o.items.length ? o.items : [o];
+      lines.forEach((ln) => {
+        const p = this.getProduct(ln.productId);
+        if (p && p.sizes[ln.size]) p.sizes[ln.size].stock += ln.qty;
+      });
+    });
+    this.db.orders = [];
+    this.db.orderSeq = 0;
+    this.save();
+  },
+
   /* --- Ringkasan --- */
   lowStock() {
     const out = [];
@@ -1212,7 +1227,13 @@ function adminOrderan() {
     <div class="tabs" id="statusFilter">
       ${['Semua', 'Baru', 'Diproses', 'Selesai', 'Batal'].map((s) => `<button class="tab ${s === orderFilter ? 'active' : ''}" data-status="${s}">${s}${s !== 'Semua' && counts[s] ? ' (' + counts[s] + ')' : ''}</button>`).join('')}
     </div>
-    <div id="orderList"></div>`;
+    <div id="orderList"></div>
+    ${Store.db.orders.length ? `
+    <div class="panel" style="margin-top:1rem">
+      <h3>Bersihkan Order Test</h3>
+      <p class="muted small">Menghapus SEMUA order + mengembalikan stok yang terpakai + nomor order mulai lagi dari 001. Dipakai setelah teman-teman selesai test order, sebelum jualan beneran.</p>
+      <p><button class="btn btn-ghost" id="btnClearOrders">Hapus Semua Order</button></p>
+    </div>` : ''}`;
 }
 
 function renderOrderList(view, status) {
@@ -1530,6 +1551,22 @@ function bindAdmin(view, tab) {
       b.classList.add('active');
       renderOrderList(view, orderFilter);
     }));
+    // Hapus semua order test — konfirmasi 2 langkah (klik ke-2 yang mengeksekusi).
+    const btnClear = $('#btnClearOrders', view);
+    if (btnClear) btnClear.addEventListener('click', () => {
+      if (!btnClear.dataset.armed) {
+        btnClear.dataset.armed = '1';
+        btnClear.textContent = 'Yakin hapus SEMUA order? Klik lagi untuk hapus';
+        setTimeout(() => {
+          delete btnClear.dataset.armed;
+          btnClear.textContent = 'Hapus Semua Order';
+        }, 8000);
+        return;
+      }
+      Store.clearAllOrders();
+      toast('Semua order test dihapus — stok dikembalikan');
+      route();
+    });
   }
   if (tab === 'stok') {
     // Pencarian stok: sembunyikan panel yang tidak cocok (tanpa render ulang, supaya editan belum disimpan tidak hilang).
