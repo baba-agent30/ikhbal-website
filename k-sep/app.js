@@ -419,7 +419,7 @@ function route() {
   if (page === 'katalog') return renderKatalog(view);
   if (page === 'ukuran') return renderUkuran(view, parts[1]);
   if (page === 'produk') return renderDetail(view, parts[1], parts[2]);
-  if (page === 'admin') return renderAdmin(view, parts[1] || 'dashboard');
+  if (page === 'admin') return renderAdmin(view, parts[1] || 'dashboard', parts[2]);
   renderKatalog(view);
 }
 window.addEventListener('hashchange', route);
@@ -1049,7 +1049,7 @@ const ADMIN_TABS = [
 let orderFilter = 'Semua'; // filter orderan yang aktif — dipertahankan saat pindah aksi
 const adminUnlocked = () => sessionStorage.getItem('ksep_admin_unlocked') === '1';
 
-function renderAdmin(view, tab) {
+function renderAdmin(view, tab, sub) {
   if (!ADMIN_TABS.some(([t]) => t === tab)) tab = 'dashboard';
   if (!adminUnlocked()) {
     view.innerHTML = `
@@ -1081,7 +1081,7 @@ function renderAdmin(view, tab) {
   if (tab === 'dashboard') body = adminDashboard();
   else if (tab === 'produk') body = adminProduk();
   else if (tab === 'orderan') body = adminOrderan();
-  else if (tab === 'stok') body = adminStok();
+  else if (tab === 'stok') body = adminStok(sub);
   else if (tab === 'riwayat') body = adminRiwayat();
   else if (tab === 'rekapan') body = adminRekapan();
   else if (tab === 'pengaturan') body = adminPengaturan();
@@ -1261,13 +1261,13 @@ function bindOrderActions(view) {
 }
 
 /* --- Stok --- */
-function adminStok() {
+function stokSortKey(name) {
+  return name.replace(/^CONTOH\s*[—-]\s*/i, '').trim().toLowerCase();
+}
+
+function stokPanelHTML(p) {
   return `
-    <p class="muted">Ubah stok per ukuran. Stok 0 otomatis tampil <strong>Habis</strong> di katalog.</p>
-    <div class="lx-search" style="max-width:none;margin:0 0 .9rem"><input id="stokSearch" type="search" placeholder="Cari parfum... (contoh: melati, oud)"></div>
-    <div id="stokList">
-    ${Store.db.products.map((p) => `
-      <div class="panel" data-stokname="${esc(p.name.toLowerCase())}">
+      <div class="panel">
         <h3>${esc(p.name)} ${p.active ? '' : '<span class="badge inactive">Nonaktif</span>'}</h3>
         <div class="stock-row">
           ${SIZES.map((s) => {
@@ -1283,10 +1283,37 @@ function adminStok() {
             </div>`;
           }).join('')}
         </div>
-      </div>`).join('')}
+      </div>`;
+}
+
+// Daftar varian urut abjad dulu; klik varian baru muncul editor stoknya.
+function adminStok(sub) {
+  const sorted = [...Store.db.products].sort((a, b) => stokSortKey(a.name).localeCompare(stokSortKey(b.name), 'id', { sensitivity: 'base' }));
+  const selected = sub ? Store.getProduct(sub) : null;
+  if (selected) {
+    return `
+    <p><a href="#/admin/stok">&larr; Kembali ke Daftar Stok</a></p>
+    <p class="muted">Ubah stok per ukuran. Stok 0 otomatis tampil <strong>Habis</strong> di katalog.</p>
+    ${stokPanelHTML(selected)}
+    <p><button class="btn btn-primary btn-block" id="btnSaveStock">Simpan Stok</button></p>`;
+  }
+  return `
+    <p class="muted">Pilih varian untuk ubah stoknya. Daftar urut abjad A–Z.</p>
+    <div class="lx-search" style="max-width:none;margin:0 0 .9rem"><input id="stokSearch" type="search" placeholder="Cari parfum... (contoh: melati, oud)"></div>
+    <div id="stokList" class="list">
+    ${sorted.map((p) => {
+      const total = SIZES.reduce((a, s) => a + ((p.sizes[s] && p.sizes[s].stock) || 0), 0);
+      const ready = SIZES.filter((s) => p.sizes[s] && p.sizes[s].stock > 0).length;
+      return `<a class="item stok-row" href="#/admin/stok/${p.id}" data-stokname="${esc(p.name.toLowerCase())}" style="text-decoration:none;color:inherit">
+        <div class="item-head">
+          <div><strong>${esc(p.name)}</strong>${p.active ? '' : ' <span class="badge inactive">Nonaktif</span>'}<br>
+          <span class="muted">${total} botol &bull; ${ready}/5 ukuran ready</span></div>
+          <span class="muted" style="font-size:1.3rem">&rsaquo;</span>
+        </div>
+      </a>`;
+    }).join('')}
     </div>
-    <div class="empty" id="stokEmpty" hidden>Tidak ada parfum yang cocok dengan pencarianmu.</div>
-    <p><button class="btn btn-primary btn-block" id="btnSaveStock">Simpan Semua Stok</button></p>`;
+    <div class="empty" id="stokEmpty" hidden>Tidak ada parfum yang cocok dengan pencarianmu.</div>`;
 }
 
 /* --- Riwayat --- */
@@ -1569,14 +1596,14 @@ function bindAdmin(view, tab) {
     });
   }
   if (tab === 'stok') {
-    // Pencarian stok: sembunyikan panel yang tidak cocok (tanpa render ulang, supaya editan belum disimpan tidak hilang).
+    // Pencarian stok: sembunyikan baris daftar yang tidak cocok.
     const stokSearch = $('#stokSearch', view);
     if (stokSearch) stokSearch.addEventListener('input', () => {
       const q = stokSearch.value.trim().toLowerCase();
       let visible = 0;
-      $$('#stokList .panel', view).forEach((panel) => {
-        const hit = !q || (panel.dataset.stokname || '').includes(q);
-        panel.hidden = !hit;
+      $$('#stokList .stok-row', view).forEach((row) => {
+        const hit = !q || (row.dataset.stokname || '').includes(q);
+        row.hidden = !hit;
         if (hit) visible++;
       });
       const empty = $('#stokEmpty', view);
@@ -1590,7 +1617,8 @@ function bindAdmin(view, tab) {
       const input = $(`[data-stockinput="${b.dataset.dec}"]`, view);
       input.value = Math.max(0, (parseInt(input.value, 10) || 0) - 1);
     }));
-    $('#btnSaveStock', view).addEventListener('click', () => {
+    const btnSaveStock = $('#btnSaveStock', view);
+    if (btnSaveStock) btnSaveStock.addEventListener('click', () => {
       $$('[data-stockinput]', view).forEach((input) => {
         const [pid, size] = input.dataset.stockinput.split(':');
         const p = Store.getProduct(pid);
@@ -1598,7 +1626,7 @@ function bindAdmin(view, tab) {
       });
       Store.save();
       toast('Stok disimpan');
-      route();
+      location.hash = '#/admin/stok';
     });
   }
   if (tab === 'riwayat') {
