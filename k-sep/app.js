@@ -674,6 +674,23 @@ function renderUkuran(view, ml) {
     return;
   }
   const variants = Store.products(true);
+  const itemHTML = (p) => {
+    const slot = p.sizes[ml];
+    const ready = slot && slot.stock > 0;
+    return `<div class="item">
+      <div class="item-head">
+        <div><strong>${esc(p.name)}</strong>${p.isContoh ? ' <span class="badge contoh">Contoh</span>' : ''}<br>
+        <span class="muted">${esc(p.tag || '')}${p.notes ? ' &mdash; ' + esc(p.notes) : ''}</span></div>
+        <span class="badge ${ready ? 'ready' : 'out'}">${ready ? 'Ready' : 'Habis'}</span>
+      </div>
+      <div class="item-meta">${ready ? 'Stok: ' + slot.stock + ' botol &bull; ' + rupiah(sizePrice(ml)) : 'Stok kosong untuk ukuran ini'}</div>
+      <div class="btn-row" style="margin-top:.6rem">
+        ${ready
+          ? `<a class="btn btn-primary" href="#/produk/${p.id}/${ml}">Pilih Varian &rarr;</a>`
+          : '<a class="btn btn-ghost" aria-disabled="true" style="opacity:.45;pointer-events:none">Habis</a>'}
+      </div>
+    </div>`;
+  };
   view.innerHTML = `
   ${landingNav()}
   <div class="wrap lx-detail">
@@ -686,29 +703,26 @@ function renderUkuran(view, ml) {
     </div>
     <div class="panel">
       <h2>Pilih Varian</h2>
+      <div class="lx-search" style="max-width:none;margin:0 0 .9rem"><input id="ukuranSearch" type="search" placeholder="Cari varian di ukuran ${ml} ml... (contoh: melati, oud)"></div>
       ${variants.length === 0 ? '<div class="empty">Belum ada varian parfum.</div>' : `
-      <div class="list">
-        ${variants.map((p) => {
-          const slot = p.sizes[ml];
-          const ready = slot && slot.stock > 0;
-          return `<div class="item">
-            <div class="item-head">
-              <div><strong>${esc(p.name)}</strong>${p.isContoh ? ' <span class="badge contoh">Contoh</span>' : ''}<br>
-              <span class="muted">${esc(p.tag || '')}${p.notes ? ' &mdash; ' + esc(p.notes) : ''}</span></div>
-              <span class="badge ${ready ? 'ready' : 'out'}">${ready ? 'Ready' : 'Habis'}</span>
-            </div>
-            <div class="item-meta">${ready ? 'Stok: ' + slot.stock + ' botol &bull; ' + rupiah(sizePrice(ml)) : 'Stok kosong untuk ukuran ini'}</div>
-            <div class="btn-row" style="margin-top:.6rem">
-              ${ready
-                ? `<a class="btn btn-primary" href="#/produk/${p.id}/${ml}">Pilih Varian &rarr;</a>`
-                : '<a class="btn btn-ghost" aria-disabled="true" style="opacity:.45;pointer-events:none">Habis</a>'}
-            </div>
-          </div>`;
-        }).join('')}
-      </div>`}
+      <div class="list" id="ukuranList">
+        ${variants.map(itemHTML).join('')}
+      </div>
+      <div class="empty" id="ukuranEmpty" hidden>Tidak ada varian yang cocok dengan pencarianmu.</div>`}
     </div>
   </div>`;
   bindLanding(view);
+  // Pencarian varian di dalam katalog ukuran ini.
+  const uSearch = $('#ukuranSearch', view);
+  if (uSearch) uSearch.addEventListener('input', () => {
+    const q = uSearch.value.trim().toLowerCase();
+    const list = $('#ukuranList', view);
+    const empty = $('#ukuranEmpty', view);
+    if (!list) return;
+    const hits = variants.filter((p) => !q || ((p.name || '') + ' ' + (p.tag || '') + ' ' + (p.notes || '')).toLowerCase().includes(q));
+    list.innerHTML = hits.map(itemHTML).join('');
+    if (empty) empty.hidden = hits.length > 0;
+  });
 }
 
 function bindLanding(view) {
@@ -876,6 +890,8 @@ function renderDetail(view, productId, preSize) {
   const available = SIZES.filter((s) => p.sizes[s] && p.sizes[s].stock > 0);
   // Ukuran yang dipilih dari halaman ukuran (revisi Ade) — preselect, bukan ukuran termurah.
   const firstSize = (SIZES.includes(preSize) && p.sizes[preSize] && p.sizes[preSize].stock > 0) ? preSize : available[0];
+  // Kalau ukuran sudah dipilih di halaman ukuran, langsung ke form — picker disembunyikan.
+  const preselected = !!(SIZES.includes(preSize) && p.sizes[preSize] && p.sizes[preSize].stock > 0);
   view.innerHTML = `
   ${landingNav()}
   <div class="wrap lx-detail">
@@ -885,6 +901,12 @@ function renderDetail(view, productId, preSize) {
       <div>${stockBadge(p)} ${p.isContoh ? '<span class="badge contoh">Contoh</span>' : ''} ${p.badge ? '<span class="badge contoh">' + esc(p.badge) + '</span>' : ''}</div>
       <h1>${esc(p.name)}</h1>
       <p class="muted">${esc(p.notes)}</p>
+      ${preselected ? `
+      <div class="size-chosen">
+        <span>Ukuran: <strong>${firstSize} ml</strong> &bull; ${rupiah(sizePrice(firstSize))} / botol</span>
+        <a href="#/katalog">Ganti ukuran</a>
+      </div>
+      <input type="radio" name="size" value="${firstSize}" checked style="display:none">` : `
       <h3>Pilih Ukuran</h3>
       <div class="size-picker" id="sizePicker">
         ${SIZES.map((s) => {
@@ -897,11 +919,12 @@ function renderDetail(view, productId, preSize) {
             <span class="pr">${dis ? 'Habis' : 'Stok: ' + slot.stock}</span>
           </label>`;
         }).join('')}
-      </div>
+      </div>`}
       <p class="points" id="pointsLine"></p>
     </div>
     <form id="orderForm" class="panel">
       <h2>Form Pemesanan</h2>
+      ${preselected ? `<p class="order-summary">Pesanan: <strong>${esc(p.name)}</strong> &mdash; ${firstSize} ml &bull; ${rupiah(sizePrice(firstSize))}/botol</p>` : ''}
       <label for="fNama">Nama</label>
       <input id="fNama" required maxlength="80" placeholder="Nama kamu" autocomplete="name">
       <label for="fWa">Nomor WhatsApp</label>
@@ -951,6 +974,14 @@ function renderDetail(view, productId, preSize) {
   });
   $('#fQty').addEventListener('input', updateTotal);
   updateTotal();
+
+  // Langsung ke form kalau ukuran sudah dipilih dari halaman ukuran.
+  if (preselected) {
+    requestAnimationFrame(() => {
+      const f = $('#orderForm');
+      if (f) f.scrollIntoView({ behavior: 'instant', block: 'start' });
+    });
+  }
 
   $('#btnAddCartDetail').addEventListener('click', () => {
     const size = (document.querySelector('input[name="size"]:checked') || {}).value;

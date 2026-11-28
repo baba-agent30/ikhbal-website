@@ -430,3 +430,9 @@ body.landing main { max-width: none; padding: 0; }
 /* v9 — foto studio premium (revisi Ade, 28 Nov 2026): latar gelap, bukan putih. */
 .lx-card-img.dark { background: #141414; }
 .lx-detail-img.dark img { background: #141414; }
+
+/* v9.1 — langsung ke form kalau ukuran sudah dipilih + ringkasan pesanan. */
+.size-chosen { display: flex; justify-content: space-between; align-items: center; gap: .6rem; background: #fdf8e3; border: 1.5px solid var(--gold); border-radius: 12px; padding: .7rem .9rem; font-size: .95rem; }
+.size-chosen a { font-weight: 700; white-space: nowrap; }
+#orderForm { scroll-margin-top: 170px; }
+.order-summary { background: var(--ice); border-radius: 10px; padding: .6rem .8rem; font-size: .92rem; }
