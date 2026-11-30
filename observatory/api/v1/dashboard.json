@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-11-29T23:58:20.157208Z",
+  "generated_at": "2026-11-30T03:23:12.408032Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-11-29T23:58:20.157208Z",
-    "active_task": "Video quotes FP (pagi)"
+    "heartbeat_at": "2026-11-30T03:23:12.408032Z",
+    "active_task": "Artikel blog harian"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 40.7,
-    "memory_used_bytes": 6407282688,
-    "memory_total_bytes": 8319602688,
-    "disk_used_bytes": 865472512,
+    "cpu_percent": 17.7,
+    "memory_used_bytes": 6830133248,
+    "memory_total_bytes": 8320638976,
+    "disk_used_bytes": 843444224,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 4846,
+    "uptime_seconds": 484,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -48,13 +48,13 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Publish",
+      "url": "https://updatefaktazf.blogspot.com/2026/11/bulan-menjauh-dari-bumi-38-cm-setiap-tahun.html",
+      "slot": "10:00"
     },
     {
       "id": "cron-4",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20261130032324",
+      "type": "task",
+      "title": "Cron 'Artikel blog harian' Selesai",
+      "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/bulan-menjauh-dari-bumi-38-cm-setiap-tahun.html",
+      "occurred_at": "2026-11-30T03:23:24.655224Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261129235833",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/venus-planet-terpanas-bukan-paling-dekat-matahari.html",
       "occurred_at": "2026-11-16T03:23:52.356989Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261116025319",
-      "type": "task",
-      "title": "Cron 'Produk digital harian' Selesai",
-      "description": "Prompt AI Penjual Online",
-      "occurred_at": "2026-11-16T02:53:19.512447Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 20,
+      "progress_percent": 40,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "40.7%",
+      "value": "17.7%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "77.0%",
+      "value": "82.1%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
