@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-11-30T03:23:12.408032Z",
+  "generated_at": "2026-11-30T04:57:40.456809Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-11-30T03:23:12.408032Z",
-    "active_task": "Artikel blog harian"
+    "heartbeat_at": "2026-11-30T04:57:40.456809Z",
+    "active_task": "Video quotes FP (siang)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 17.7,
-    "memory_used_bytes": 6830133248,
+    "cpu_percent": 13.8,
+    "memory_used_bytes": 6150938624,
     "memory_total_bytes": 8320638976,
-    "disk_used_bytes": 843444224,
+    "disk_used_bytes": 938270720,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 484,
+    "uptime_seconds": 6152,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -60,13 +60,13 @@
       "id": "cron-4",
       "title": "Video quotes FP (siang)",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Tayang",
+      "url": "https://www.facebook.com/reel/1493970776277837/",
+      "slot": "12:00"
     },
     {
       "id": "cron-5",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20261130045752",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (siang)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/1493970776277837/",
+      "occurred_at": "2026-11-30T04:57:52.482714Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261130032324",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/1608549157130438/",
       "occurred_at": "2026-11-16T04:57:40.145159Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261116032352",
-      "type": "task",
-      "title": "Cron 'Artikel blog harian' Selesai",
-      "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/venus-planet-terpanas-bukan-paling-dekat-matahari.html",
-      "occurred_at": "2026-11-16T03:23:52.356989Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 40,
+      "progress_percent": 60,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "17.7%",
+      "value": "13.8%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "82.1%",
+      "value": "73.9%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
