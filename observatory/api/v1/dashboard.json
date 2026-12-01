@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-11-30T23:59:10.310853Z",
+  "generated_at": "2026-12-01T03:12:50.706993Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-11-30T23:59:10.310853Z",
-    "active_task": "Video quotes FP (pagi)"
+    "heartbeat_at": "2026-12-01T03:12:50.706993Z",
+    "active_task": "Artikel blog harian"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 9.8,
-    "memory_used_bytes": 5998112768,
+    "cpu_percent": 9.3,
+    "memory_used_bytes": 7736172544,
     "memory_total_bytes": 8319602688,
-    "disk_used_bytes": 852332544,
+    "disk_used_bytes": 941977600,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 2275,
+    "uptime_seconds": 6666,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -48,13 +48,13 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Publish",
+      "url": "https://updatefaktazf.blogspot.com/2026/11/mekanisme-antikythera-komputer-yunani-kuno-peramal-gerhana.html",
+      "slot": "10:00"
     },
     {
       "id": "cron-4",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20261201031301",
+      "type": "task",
+      "title": "Cron 'Artikel blog harian' Selesai",
+      "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/mekanisme-antikythera-komputer-yunani-kuno-peramal-gerhana.html",
+      "occurred_at": "2026-12-01T03:13:01.032755Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261130235921",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/perpustakaan-alexandria-tidak-terbakar-satu-malam.html",
       "occurred_at": "2026-11-17T03:29:36.374097Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261116235845",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (pagi)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/1402726391671733/",
-      "occurred_at": "2026-11-16T23:58:45.215367Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 20,
+      "progress_percent": 40,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "9.8%",
+      "value": "9.3%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "72.1%",
+      "value": "93.0%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
