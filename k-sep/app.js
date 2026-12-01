@@ -527,18 +527,18 @@ function renderCartDrawer() {
       <div class="cart-item">
         <div class="cart-item-info">
           <strong>${esc(ln.product.name)}</strong><br>
-          <span class="muted">${esc(ln.size)} ml — ${rupiah(ln.price)} / botol</span>
+          <span class="muted">${esc(ln.size)} ml &bull; Harga: tanya admin</span>
         </div>
         <div class="cart-qty">
           <button data-dec="${ln.key}" aria-label="Kurangi">&minus;</button>
           <span>${ln.qty}</span>
           <button data-inc="${ln.key}" aria-label="Tambah">+</button>
         </div>
-        <div class="cart-item-total">${rupiah(ln.total)}</div>
+        <div class="cart-item-total price-note">Tanya admin</div>
         <button class="cart-remove" data-del="${ln.key}" aria-label="Hapus">&times;</button>
       </div>`).join('');
   }
-  $('#cartTotal').textContent = rupiah(Cart.total());
+  $('#cartTotal').textContent = 'Tanya admin';
   $('#cartPoints').textContent = Cart.lines().reduce((a, ln) => a + (POINTS[ln.size] || 0) * ln.qty, 0) + ' poin';
   $('#cartCheckout').style.display = lines.length ? '' : 'none';
   $$('#cartItems [data-inc]').forEach((b) => b.addEventListener('click', () => { Cart.setQty(b.dataset.inc, (Cart.items.find((x) => x.key === b.dataset.inc) || {}).qty + 1 || 1); afterCartChange(); }));
@@ -554,9 +554,9 @@ function waAdminNum() {
 }
 function waOrderText(order) {
   const lines = (order.items && order.items.length ? order.items : [order])
-    .map((ln) => '- ' + ln.productName + ' ' + ln.size + ' ml x' + ln.qty + ' = ' + rupiah(ln.total));
+    .map((ln) => '- ' + ln.productName + ' ' + ln.size + ' ml x' + ln.qty);
   return 'Halo K-SEP Parfum, saya mau pesan (' + order.no + '):\n' + lines.join('\n') +
-    '\nTotal: ' + rupiah(order.total) + '\nNama: ' + order.customerName +
+    '\nNama: ' + order.customerName +
     (order.address ? '\nAlamat: ' + order.address : '') +
     (order.note ? '\nCatatan: ' + order.note : '');
 }
@@ -587,7 +587,7 @@ function bindCartCheckout() {
         <div class="confirm">
           <h2>Pesanan Diterima!</h2>
           <p>Nomor order: <strong>${esc(order.no)}</strong></p>
-          <p>Total: <strong>${rupiah(order.total)}</strong> • Poin: <strong>${order.points} poin</strong></p>
+          <p>Poin: <strong>${order.points} poin</strong> • Harga: tanya admin</p>
           <p class="muted">Admin K-SEP akan menghubungimu lewat WhatsApp untuk konfirmasi dan pembayaran. Terima kasih!</p>
           ${waCheckoutBtn(order)}
         </div>`;
@@ -640,7 +640,7 @@ function renderProductGrid(view) {
         ${p.tag ? `<p class="lx-card-tag">${esc(p.tag)}</p>` : ''}
         <p class="lx-card-notes">${esc(p.notes)}</p>
         <p class="lx-price">${anyReady
-          ? `<strong>${rupiah(cheap.price)}</strong>${cheap.compare ? ` <s>${rupiah(cheap.compare)}</s>` : ''} <span class="lx-from">mulai ${cheap.size} ml</span>`
+          ? '<span class="price-note">Harga: tanya admin</span>'
           : '<strong class="lx-out">Stok habis</strong>'}</p>
         <div class="lx-sizes">${SIZES.map((s) => {
           const slot = p.sizes[s];
@@ -674,7 +674,7 @@ function renderSizeGrid(view) {
       </a>
       <div class="lx-card-body">
         <h3><a href="#/ukuran/${s}">Parfum ${s} ml</a></h3>
-        <p class="lx-price"><strong>${rupiah(sizePrice(s))}</strong> <span class="lx-from">/ botol</span></p>
+        <p class="lx-price"><span class="price-note">Harga: tanya admin</span></p>
         <p class="lx-card-tag">${POINTS[s]} poin / botol &bull; ${ready} varian ready</p>
         <a class="btn lx-btn-gold lx-btn-cart" href="#/ukuran/${s}">Lihat Varian &rarr;</a>
       </div>
@@ -692,17 +692,20 @@ function renderUkuran(view, ml) {
   const itemHTML = (p) => {
     const slot = p.sizes[ml];
     const ready = slot && slot.stock > 0;
-    return `<div class="item">
-      <div class="item-head">
-        <div><strong>${esc(p.name)}</strong>${p.isContoh ? ' <span class="badge contoh">Contoh</span>' : ''}<br>
-        <span class="muted">${esc(p.tag || '')}${p.notes ? ' &mdash; ' + esc(p.notes) : ''}</span></div>
-        <span class="badge ${ready ? 'ready' : 'out'}">${ready ? 'Ready' : 'Habis'}</span>
-      </div>
-      <div class="item-meta">${ready ? 'Stok: ' + slot.stock + ' botol &bull; ' + rupiah(sizePrice(ml)) : 'Stok kosong untuk ukuran ini'}</div>
-      <div class="btn-row" style="margin-top:.6rem">
-        ${ready
-          ? `<a class="btn btn-primary" href="#/produk/${p.id}/${ml}">Pilih Varian &rarr;</a>`
-          : '<a class="btn btn-ghost" aria-disabled="true" style="opacity:.45;pointer-events:none">Habis</a>'}
+    return `<div class="item var-item">
+      <a class="var-thumb-link" href="#/produk/${p.id}/${ml}" aria-label="Lihat ${esc(p.name)}"><img class="var-thumb" src="${esc(SIZE_IMG[ml])}" alt="Botol ${ml} ml ${esc(p.name)}" loading="lazy"></a>
+      <div class="var-body">
+        <div class="var-top">
+          <a class="var-name" href="#/produk/${p.id}/${ml}">${esc(p.name)}</a>${p.isContoh ? ' <span class="badge contoh">Contoh</span>' : ''}
+          <span class="badge ${ready ? 'ready' : 'out'}">${ready ? 'Ready' : 'Habis'}</span>
+        </div>
+        <p class="var-desc">${esc(p.tag || '')}${p.notes ? ' &mdash; ' + esc(p.notes) : ''}</p>
+        <div class="var-meta">${ready ? 'Stok: ' + slot.stock + ' botol' : 'Stok kosong untuk ukuran ini'} &bull; <span class="price-note">Harga: tanya admin</span></div>
+        <div class="btn-row" style="margin-top:.55rem">
+          ${ready
+            ? `<a class="btn btn-primary" href="#/produk/${p.id}/${ml}">Pilih Varian &rarr;</a>`
+            : '<a class="btn btn-ghost" aria-disabled="true" style="opacity:.45;pointer-events:none">Habis</a>'}
+        </div>
       </div>
     </div>`;
   };
@@ -713,7 +716,7 @@ function renderUkuran(view, ml) {
     <div class="lx-detail-img dark"><img src="${esc(SIZE_IMG[ml])}" alt="Parfum ${ml} ml"></div>
     <div class="panel">
       <h1>Parfum ${ml} ml</h1>
-      <p class="lx-price"><strong>${rupiah(sizePrice(ml))}</strong> / botol &bull; ${POINTS[ml]} poin / botol</p>
+      <p class="lx-price">${POINTS[ml]} poin / botol &bull; <span class="price-note">Harga: tanya admin</span></p>
       <p class="muted">Pilih varian di bawah ini &mdash; yang Ready bisa langsung dipesan, yang Habis sedang kosong.</p>
     </div>
     <div class="panel">
@@ -911,14 +914,19 @@ function renderDetail(view, productId, preSize) {
   ${landingNav()}
   <div class="wrap lx-detail">
     <p><a href="#/katalog">&larr; Kembali ke Katalog</a></p>
-    <div class="lx-detail-img dark"><img id="detailImg" src="${esc(firstSize ? SIZE_IMG[firstSize] : (p.image || 'produk-botol.jpg'))}" alt="${esc(p.name)}"></div>
+    <div class="panel detail-head">
+      <img id="detailImg" class="detail-thumb" src="${esc(firstSize ? SIZE_IMG[firstSize] : (p.image || 'produk-botol.jpg'))}" alt="${esc(p.name)}">
+      <div class="detail-head-text">
+        <div>${stockBadge(p)} ${p.isContoh ? '<span class="badge contoh">Contoh</span>' : ''} ${p.badge ? '<span class="badge contoh">' + esc(p.badge) + '</span>' : ''}</div>
+        <h1>${esc(p.name)}</h1>
+        <p class="muted">${esc(p.tag || '')}${p.notes ? ' &mdash; ' + esc(p.notes) : ''}</p>
+        <p class="price-note">Harga: tanya admin</p>
+      </div>
+    </div>
     <div class="panel">
-      <div>${stockBadge(p)} ${p.isContoh ? '<span class="badge contoh">Contoh</span>' : ''} ${p.badge ? '<span class="badge contoh">' + esc(p.badge) + '</span>' : ''}</div>
-      <h1>${esc(p.name)}</h1>
-      <p class="muted">${esc(p.notes)}</p>
       ${preselected ? `
       <div class="size-chosen">
-        <span>Ukuran: <strong>${firstSize} ml</strong> &bull; ${rupiah(sizePrice(firstSize))} / botol</span>
+        <span>Ukuran: <strong>${firstSize} ml</strong> &bull; <span class="price-note">Harga: tanya admin</span></span>
         <a href="#/katalog">Ganti ukuran</a>
       </div>
       <input type="radio" name="size" value="${firstSize}" checked style="display:none">` : `
@@ -930,7 +938,6 @@ function renderDetail(view, productId, preSize) {
           return `<label class="size-opt ${dis ? 'disabled' : ''} ${!dis && s === firstSize ? 'selected' : ''}">
             <input type="radio" name="size" value="${s}" ${dis ? 'disabled' : ''} ${!dis && s === firstSize ? 'checked' : ''}>
             <span class="sz">${s} ml</span>
-            <span class="pr">${slot ? rupiah(sizePrice(s)) : '-'}</span>
             <span class="pr">${dis ? 'Habis' : 'Stok: ' + slot.stock}</span>
           </label>`;
         }).join('')}
@@ -939,21 +946,16 @@ function renderDetail(view, productId, preSize) {
     </div>
     <form id="orderForm" class="panel">
       <h2>Form Pemesanan</h2>
-      ${preselected ? `<p class="order-summary">Pesanan: <strong>${esc(p.name)}</strong> &mdash; ${firstSize} ml &bull; ${rupiah(sizePrice(firstSize))}/botol</p>` : ''}
+      ${preselected ? `<p class="order-summary">Pesanan: <strong>${esc(p.name)}</strong> &mdash; ${firstSize} ml &bull; Harga: tanya admin</p>` : ''}
       <label for="fNama">Nama</label>
       <input id="fNama" required maxlength="80" placeholder="Nama kamu" autocomplete="name">
       <label for="fWa">Nomor WhatsApp</label>
       <input id="fWa" required inputmode="tel" maxlength="20" placeholder="Contoh: 081234567890" autocomplete="tel">
-      <div class="field-row">
-        <div>
-          <label for="fQty">Jumlah (botol)</label>
-          <input id="fQty" type="number" min="1" max="99" value="1" required>
-        </div>
-        <div>
-          <label>Total Harga</label>
-          <input id="fTotal" readonly value="-">
-        </div>
+      <div>
+        <label for="fQty">Jumlah (botol)</label>
+        <input id="fQty" type="number" min="1" max="99" value="1" required>
       </div>
+      <p class="price-note">Harga: tanya admin &mdash; total dikonfirmasi admin via WhatsApp.</p>
       <label for="fNote">Catatan Pesanan</label>
       <textarea id="fNote" maxlength="300" placeholder="Contoh: tolong dibungkus hadiah, antar jam 5 sore, dll."></textarea>
       <label for="fAlamat">Alamat (opsional)</label>
@@ -971,7 +973,6 @@ function renderDetail(view, productId, preSize) {
     const size = (document.querySelector('input[name="size"]:checked') || {}).value;
     const qty = Math.max(1, parseInt($('#fQty').value, 10) || 1);
     const slot = size && p.sizes[size];
-    $('#fTotal').value = slot ? rupiah(sizePrice(size) * qty) : '-';
     $('#pointsLine').textContent = slot
       ? 'Poin yang kamu dapat: ' + ((POINTS[size] || 0) * qty) + ' poin (' + size + ' ml = ' + POINTS[size] + ' poin/botol)'
       : '';
@@ -1024,7 +1025,8 @@ function renderDetail(view, productId, preSize) {
         <div class="confirm">
           <h2>Pesanan Diterima!</h2>
           <p>Nomor order: <strong>${esc(order.no)}</strong></p>
-          <p>${esc(order.productName)} — ${esc(order.size)} ml × ${order.qty} = <strong>${rupiah(order.total)}</strong></p>
+          <p>${esc(order.productName)} — ${esc(order.size)} ml × ${order.qty}</p>
+          <p class="price-note">Harga: tanya admin &mdash; admin akan menghubungimu untuk konfirmasi harga &amp; pembayaran.</p>
           <p>Poin yang kamu dapat: <strong>${order.points} poin</strong>. Kumpulkan ${POINTS_TARGET} poin untuk potongan ${rupiah(POINTS_REWARD)}.</p>
           <p class="muted">Admin K-SEP akan menghubungimu lewat WhatsApp untuk konfirmasi dan pembayaran. Terima kasih!</p>
           ${waCheckoutBtn(order)}

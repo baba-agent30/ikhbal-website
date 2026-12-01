@@ -436,3 +436,20 @@ body.landing main { max-width: none; padding: 0; }
 .size-chosen a { font-weight: 700; white-space: nowrap; }
 #orderForm { scroll-margin-top: 170px; }
 .order-summary { background: var(--ice); border-radius: 10px; padding: .6rem .8rem; font-size: .92rem; }
+
+/* ============ v9.5 — Tampilan varian ala katalog referensi (foto kiri, teks kecil kanan) + harga disembunyikan ============ */
+.price-note { font-size: .8rem; color: var(--amber); font-weight: 700; }
+.var-item { display: flex; gap: .8rem; align-items: flex-start; }
+.var-thumb-link { flex: none; line-height: 0; }
+.var-thumb { width: 76px; height: 76px; object-fit: cover; border-radius: 10px; background: #141414; display: block; }
+.var-body { flex: 1; min-width: 0; }
+.var-top { display: flex; align-items: flex-start; gap: .4rem; flex-wrap: wrap; }
+.var-name { font-size: .95rem; font-weight: 700; color: var(--navy); text-decoration: none; }
+.var-name:hover { text-decoration: underline; }
+.var-desc { font-size: .8rem; color: var(--muted); margin: .2rem 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.var-meta { font-size: .8rem; color: var(--muted); margin-top: .35rem; }
+.detail-head { display: flex; gap: .9rem; align-items: flex-start; }
+.detail-thumb { width: 110px; height: 110px; object-fit: cover; border-radius: 12px; background: #141414; flex: none; }
+.detail-head-text { flex: 1; min-width: 0; }
+.detail-head-text h1 { font-size: 1.05rem; margin: .2rem 0; }
+.detail-head-text .muted { font-size: .85rem; }
