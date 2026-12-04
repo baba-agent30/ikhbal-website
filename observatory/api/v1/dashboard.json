@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-04T04:57:10.846348Z",
+  "generated_at": "2026-12-04T12:01:39.678373Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-04T04:57:10.846348Z",
-    "active_task": "Video quotes FP (siang)"
+    "heartbeat_at": "2026-12-04T12:01:39.678373Z",
+    "active_task": "Video quotes FP (malam)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 17.7,
-    "memory_used_bytes": 6171324416,
+    "cpu_percent": 10.1,
+    "memory_used_bytes": 5723361280,
     "memory_total_bytes": 8319602688,
-    "disk_used_bytes": 978292736,
+    "disk_used_bytes": 852885504,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 11069,
+    "uptime_seconds": 1133,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -72,16 +72,24 @@
       "id": "cron-5",
       "title": "Video quotes FP (malam)",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Tayang",
+      "url": "https://www.facebook.com/reel/1844651866805262/",
+      "slot": "19:00"
     }
   ],
   "events": [
+    {
+      "id": "evt-20261204120147",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (malam)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/1844651866805262/",
+      "occurred_at": "2026-12-04T12:01:47.653811Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261204045718",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/4837431799876640/",
       "occurred_at": "2026-11-20T04:56:23.808206Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261120031520",
-      "type": "task",
-      "title": "Cron 'Artikel blog harian' Selesai",
-      "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/tidak-bisa-membayangkan-gambar-di-kepala-afantasia.html",
-      "occurred_at": "2026-11-20T03:15:20.776229Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 60,
+      "progress_percent": 80,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "17.7%",
+      "value": "10.1%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "74.2%",
+      "value": "68.8%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
