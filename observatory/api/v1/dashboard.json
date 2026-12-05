@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-04T23:57:55.148413Z",
+  "generated_at": "2026-12-05T03:22:11.252862Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-04T23:57:55.148413Z",
-    "active_task": "Video quotes FP (pagi)"
+    "heartbeat_at": "2026-12-05T03:22:11.252862Z",
+    "active_task": "Artikel blog harian"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 1.9,
-    "memory_used_bytes": 1901318144,
+    "cpu_percent": 4.9,
+    "memory_used_bytes": 7375396864,
     "memory_total_bytes": 8319602688,
-    "disk_used_bytes": 98000896,
+    "disk_used_bytes": 55812096,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 4008,
+    "uptime_seconds": 300,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -48,13 +48,13 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Publish",
+      "url": "https://updatefaktazf.blogspot.com/2026/12/kenapa-mabuk-perjalanan-supir-baik-baik-saja.html",
+      "slot": "10:00"
     },
     {
       "id": "cron-4",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20261205032219",
+      "type": "task",
+      "title": "Cron 'Artikel blog harian' Selesai",
+      "description": "Publish — https://updatefaktazf.blogspot.com/2026/12/kenapa-mabuk-perjalanan-supir-baik-baik-saja.html",
+      "occurred_at": "2026-12-05T03:22:19.659820Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261204235802",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/1010203512151817/",
       "occurred_at": "2026-11-20T23:57:51.211542Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261120120221",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (malam)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/1462787559280571/",
-      "occurred_at": "2026-11-20T12:02:21.876669Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 20,
+      "progress_percent": 40,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "1.9%",
+      "value": "4.9%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "22.9%",
+      "value": "88.7%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
