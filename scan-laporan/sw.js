@@ -1,5 +1,5 @@
 /* Service Worker ScanLaporan — Cache-first app shell + vendor untuk akses offline penuh */
-const CACHE_NAME = 'scanlaporan-v5';
+const CACHE_NAME = 'scanlaporan-v6';
 
 const APP_SHELL_ASSETS = [
   './',

@@ -418,20 +418,158 @@
     });
   }
 
+  /**
+   * Siapkan kandidat quad untuk warp. Bila quad melewati batas frame (kertas keluar frame /
+   * kotak sejajar garis dokumen miring), kanvas sumber diberi padding putih seperlunya agar
+   * semua sudut berada di dalam [0..1] (editor manual tetap bekerja normal).
+   */
+  /**
+   * Putihkan piksel di luar kertas (kain/meja) pada hasil warp memakai masker kertas.
+   * Aman: dilasi masker 3px, dilewati bila area non-kertas > 25% (masker tak dapat dipercaya).
+   */
+  function whitenNonPaper(warped, corners, info, padL, padT, baseW, baseH) {
+    const { w, h, sw, paper } = info;
+    const f = w / sw;
+    const dil = morphBox(paper, w, h, 3, false);
+    const mw = Math.max(8, Math.round(baseW * f));
+    const mh = Math.max(8, Math.round(baseH * f));
+    const maskBase = document.createElement('canvas');
+    maskBase.width = mw;
+    maskBase.height = mh;
+    const mctx = maskBase.getContext('2d');
+    mctx.fillStyle = '#FFFFFF';
+    mctx.fillRect(0, 0, mw, mh);
+    const small = document.createElement('canvas');
+    small.width = w;
+    small.height = h;
+    const sctx = small.getContext('2d');
+    const img = sctx.createImageData(w, h);
+    for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+      const v = dil[i] ? 255 : 0;
+      img.data[p] = v;
+      img.data[p + 1] = v;
+      img.data[p + 2] = v;
+      img.data[p + 3] = 255;
+    }
+    sctx.putImageData(img, 0, 0);
+    mctx.drawImage(small, Math.round(padL * f), Math.round(padT * f), w, h);
+
+    const maskWarped = warpPerspectiveQuad(maskBase, corners);
+    const up = document.createElement('canvas');
+    up.width = warped.width;
+    up.height = warped.height;
+    const uctx = up.getContext('2d');
+    uctx.drawImage(maskWarped, 0, 0, warped.width, warped.height);
+    const md = uctx.getImageData(0, 0, up.width, up.height).data;
+
+    let dark = 0;
+    const total = up.width * up.height;
+    for (let i = 0, p = 0; i < total; i++, p += 4) {
+      if (md[p] < 128) dark++;
+    }
+    if (dark / total > 0.25) return false;
+
+    const wctx = warped.getContext('2d');
+    const wd = wctx.getImageData(0, 0, warped.width, warped.height);
+    const d = wd.data;
+    for (let i = 0, p = 0; i < total; i++, p += 4) {
+      const m = md[p];
+      if (m >= 175) continue;
+      const a = m <= 80 ? 0 : (m - 80) / 95;
+      d[p] = d[p] * a + 255 * (1 - a);
+      d[p + 1] = d[p + 1] * a + 255 * (1 - a);
+      d[p + 2] = d[p + 2] * a + 255 * (1 - a);
+    }
+    wctx.putImageData(wd, 0, 0);
+    return true;
+  }
+
+  function prepareQuadForWarp(canvas, corners, paperInfo) {
+    const sw = canvas.width;
+    const sh = canvas.height;
+    const px = corners.map((c) => ({ x: c.x * (sw - 1), y: c.y * (sh - 1) }));
+    let padL = 0, padT = 0, padR = 0, padB = 0;
+    for (const p of px) {
+      padL = Math.max(padL, -p.x);
+      padT = Math.max(padT, -p.y);
+      padR = Math.max(padR, p.x - (sw - 1));
+      padB = Math.max(padB, p.y - (sh - 1));
+    }
+    padL = padL > 0 ? Math.ceil(padL) + 2 : 0;
+    padT = padT > 0 ? Math.ceil(padT) + 2 : 0;
+    padR = padR > 0 ? Math.ceil(padR) + 2 : 0;
+    padB = padB > 0 ? Math.ceil(padB) + 2 : 0;
+    if (Math.max(padL, padR) > sw * 0.4 || Math.max(padT, padB) > sh * 0.4) return null;
+
+    let base = canvas;
+    let outCorners;
+    if (padL || padT || padR || padB) {
+      base = document.createElement('canvas');
+      base.width = sw + padL + padR;
+      base.height = sh + padT + padB;
+      const bctx = base.getContext('2d');
+      bctx.fillStyle = '#FFFFFF';
+      bctx.fillRect(0, 0, base.width, base.height);
+      bctx.drawImage(canvas, padL, padT);
+      outCorners = px.map((p) => ({
+        x: clamp((p.x + padL) / (base.width - 1), 0, 1),
+        y: clamp((p.y + padT) / (base.height - 1), 0, 1)
+      }));
+    } else {
+      outCorners = corners.map((c) => ({ x: clamp(c.x, 0, 1), y: clamp(c.y, 0, 1) }));
+    }
+    if (isFullCrop(outCorners)) return null;
+    const warped = warpPerspectiveQuad(base, outCorners);
+    if (paperInfo) {
+      try {
+        whitenNonPaper(warped, outCorners, paperInfo, padL, padT, base.width, base.height);
+      } catch {
+        /* abaikan: hasil warp tetap dipakai apa adanya */
+      }
+    }
+    return { base, corners: outCorners, warped };
+  }
+
   function createPageFromCanvas(canvas) {
     const detection = detectDocumentQuad(canvas);
     let corners = defaultCorners();
     let autoCrop = false;
     let detectedCorners = null;
-    let processedCanvas;
+    let processedCanvas = null;
+    let baseCanvas = canvas;
 
-    if (detection.confident && detection.corners && !isFullCrop(detection.corners)) {
-      corners = cloneCorners(detection.corners);
+    // Kandidat yang sudah lolos validasi pra-warp dicoba berurutan; masing-masing masih harus
+    // lolos validasi PASCA-warp (kemiringan garis pada hasil). Bila semua gagal -> full-frame.
+    const candidates = Array.isArray(detection.candidates) ? detection.candidates : [];
+    for (const cand of candidates) {
+      let prepared = null;
+      try {
+        prepared = prepareQuadForWarp(canvas, cand.corners, detection.paperInfo);
+      } catch {
+        prepared = null;
+      }
+      if (!prepared) continue;
+      let check = { ok: true };
+      try {
+        check = checkWarpedTilt(prepared.warped);
+      } catch {
+        check = { ok: true };
+      }
+      if (!check.ok) continue;
+      corners = cloneCorners(prepared.corners);
       autoCrop = true;
-      processedCanvas = warpPerspectiveQuad(canvas, corners);
-    } else {
-      if (detection.corners && !isFullCrop(detection.corners)) {
-        detectedCorners = cloneCorners(detection.corners);
+      baseCanvas = prepared.base;
+      processedCanvas = prepared.warped;
+      break;
+    }
+
+    if (!processedCanvas) {
+      // Lebih baik tidak crop (full-frame + koreksi manual) daripada warp yang salah.
+      if (detection.corners) {
+        const hintCorners = detection.corners.map((p) => ({ x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) }));
+        if (isConvexQuad(hintCorners) && !isFullCrop(hintCorners)) {
+          detectedCorners = hintCorners;
+        }
       }
       processedCanvas = document.createElement('canvas');
       processedCanvas.width = canvas.width;
@@ -444,7 +582,7 @@
 
     return {
       id: `pg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      originalCanvas: canvas,
+      originalCanvas: baseCanvas,
       rotation: 0,
       corners,
       autoCrop,
@@ -1540,6 +1678,867 @@
     return expanded;
   }
 
+  /* =========================================================================
+   * Strategi D — Orientasi garis/teks + kotak kertas (ronde 4)
+   * Tahan kertas miring besar (hingga ~35 deg), tepi kertas keluar frame,
+   * dan kertas hampir-penuh-frame. Hasilnya SELALU dinilai oleh
+   * validateQuadForWarp() yang sama dengan strategi A/B/C (tanpa bypass).
+   * ========================================================================= */
+  const DOC_MAX_EDGE = 640;          // Resolusi analisis dokumen (sisi terpanjang)
+  const QUAD_TILT_TOL_DEG = 2.5;     // Maks selisih sudut tepi quad vs garis dokumen
+  const QUAD_SKEW_TOL_DEG = 3.5;     // Maks selisih sudut tepi vertikal vs garis vertikal dokumen
+  const QUAD_MAX_CUT_RATIO = 0.004;  // Maks 0,4% tinta terpotong di luar quad
+  const QUAD_MIN_SIDE_SUPPORT = 0.40;// Dukungan gradien minimum per sisi (sisi yang bukan tepi frame)
+  const QUAD_MIN_SIDE_CONTRAST = 12; // Kontras dalam-vs-luar minimum per sisi
+
+  function integralOf(src, w, h) {
+    const w1 = w + 1;
+    const out = new Float64Array(w1 * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let rowSum = 0;
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        rowSum += src[row + x];
+        out[(y + 1) * w1 + x + 1] = out[y * w1 + x + 1] + rowSum;
+      }
+    }
+    return out;
+  }
+
+  function integralWindow(integral, w, h, x0, y0, x1, y1) {
+    x0 = x0 < 0 ? 0 : x0;
+    y0 = y0 < 0 ? 0 : y0;
+    x1 = x1 > w - 1 ? w - 1 : x1;
+    y1 = y1 > h - 1 ? h - 1 : y1;
+    const w1 = w + 1;
+    return (
+      integral[(y1 + 1) * w1 + x1 + 1] -
+      integral[y0 * w1 + x1 + 1] -
+      integral[(y1 + 1) * w1 + x0] +
+      integral[y0 * w1 + x0]
+    );
+  }
+
+  /** Dilasi/erosi kotak (2r+1)^2. Erosi memperlakukan luar frame sebagai terisi. */
+  function morphBox(mask, w, h, r, erode) {
+    const integral = integralOf(mask, w, h);
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const y0 = y - r < 0 ? 0 : y - r;
+      const y1 = y + r > h - 1 ? h - 1 : y + r;
+      for (let x = 0; x < w; x++) {
+        const x0 = x - r < 0 ? 0 : x - r;
+        const x1 = x + r > w - 1 ? w - 1 : x + r;
+        const s = integralWindow(integral, w, h, x0, y0, x1, y1);
+        if (erode) {
+          out[y * w + x] = s >= (x1 - x0 + 1) * (y1 - y0 + 1) ? 1 : 0;
+        } else {
+          out[y * w + x] = s > 0 ? 1 : 0;
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Pertahankan komponen terhubung yang paling menutupi area tengah frame. */
+  function keepCenterComponent(mask, w, h) {
+    const n = w * h;
+    const labels = new Int32Array(n);
+    const stack = new Int32Array(n);
+    const cx0 = Math.floor(w * 0.3);
+    const cx1 = Math.ceil(w * 0.7);
+    const cy0 = Math.floor(h * 0.3);
+    const cy1 = Math.ceil(h * 0.7);
+    let bestLabel = 0;
+    let bestCenter = -1;
+    let bestArea = -1;
+    let label = 0;
+    for (let start = 0; start < n; start++) {
+      if (!mask[start] || labels[start]) continue;
+      label++;
+      let sp = 0;
+      stack[sp++] = start;
+      labels[start] = label;
+      let area = 0;
+      let center = 0;
+      while (sp > 0) {
+        const idx = stack[--sp];
+        area++;
+        const x = idx % w;
+        const y = (idx - x) / w;
+        if (x >= cx0 && x < cx1 && y >= cy0 && y < cy1) center++;
+        if (x > 0 && mask[idx - 1] && !labels[idx - 1]) { labels[idx - 1] = label; stack[sp++] = idx - 1; }
+        if (x < w - 1 && mask[idx + 1] && !labels[idx + 1]) { labels[idx + 1] = label; stack[sp++] = idx + 1; }
+        if (y > 0 && mask[idx - w] && !labels[idx - w]) { labels[idx - w] = label; stack[sp++] = idx - w; }
+        if (y < h - 1 && mask[idx + w] && !labels[idx + w]) { labels[idx + w] = label; stack[sp++] = idx + w; }
+      }
+      if (center > bestCenter || (center === bestCenter && area > bestArea)) {
+        bestCenter = center;
+        bestArea = area;
+        bestLabel = label;
+      }
+    }
+    const out = new Uint8Array(n);
+    if (bestLabel === 0) return out;
+    for (let i = 0; i < n; i++) out[i] = labels[i] === bestLabel ? 1 : 0;
+    return out;
+  }
+
+  /** Isi lubang tertutup (teks/tabel gelap) di dalam kertas. */
+  function fillMaskHoles(mask, w, h) {
+    const n = w * h;
+    const reach = new Uint8Array(n);
+    const stack = new Int32Array(n);
+    let sp = 0;
+    function seed(idx) {
+      if (!mask[idx] && !reach[idx]) {
+        reach[idx] = 1;
+        stack[sp++] = idx;
+      }
+    }
+    for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+    while (sp > 0) {
+      const idx = stack[--sp];
+      const x = idx % w;
+      const y = (idx - x) / w;
+      if (x > 0) seed(idx - 1);
+      if (x < w - 1) seed(idx + 1);
+      if (y > 0) seed(idx - w);
+      if (y < h - 1) seed(idx + w);
+    }
+    const out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) out[i] = mask[i] || !reach[i] ? 1 : 0;
+    return out;
+  }
+
+  function sortedCopy(arr) {
+    const c = Float32Array.from(arr);
+    c.sort();
+    return c;
+  }
+
+  /** Skor energi proyeksi untuk daftar sudut (garis horizontal: isHoriz=true, vertikal: false). */
+  function projectionScores(xs, ys, n, angles, isHoriz, w, h) {
+    const size = w + h + 8;
+    const hist = new Int32Array(size);
+    const scores = new Float64Array(angles.length);
+    for (let a = 0; a < angles.length; a++) {
+      const t = angles[a];
+      const c = Math.cos(t);
+      const s = Math.sin(t);
+      hist.fill(0);
+      if (isHoriz) {
+        for (let i = 0; i < n; i++) hist[(-xs[i] * s + ys[i] * c + w + 0.5) | 0]++;
+      } else {
+        for (let i = 0; i < n; i++) hist[(xs[i] * c + ys[i] * s + h + 0.5) | 0]++;
+      }
+      let e = 0;
+      for (let k = 0; k < size; k++) e += hist[k] * hist[k];
+      scores[a] = e;
+    }
+    return scores;
+  }
+
+  /** Cari sudut (radian) dengan energi proyeksi maksimum: kasar lalu halus. */
+  function searchAngle(xs, ys, n, isHoriz, w, h, loDeg, hiDeg, stepDeg) {
+    if (n < 60) return null;
+    const rad = Math.PI / 180;
+    const angles = [];
+    for (let d = loDeg; d <= hiDeg + 1e-6; d += stepDeg) angles.push(d * rad);
+    const scores = projectionScores(xs, ys, n, angles, isHoriz, w, h);
+    let bi = 0;
+    let sum = 0;
+    for (let i = 0; i < scores.length; i++) {
+      sum += scores[i];
+      if (scores[i] > scores[bi]) bi = i;
+    }
+    const mean = sum / scores.length;
+    // Halus: +-1 langkah kasar, langkah 0,05 deg
+    const fine = [];
+    for (let d = angles[bi] / rad - stepDeg; d <= angles[bi] / rad + stepDeg + 1e-6; d += 0.05) fine.push(d * rad);
+    const fScores = projectionScores(xs, ys, n, fine, isHoriz, w, h);
+    let fi = 0;
+    for (let i = 0; i < fScores.length; i++) if (fScores[i] > fScores[fi]) fi = i;
+    // Sudut kedua terbaik yang berjarak > 4 deg (ukuran ketidakambiguan)
+    let second = 0;
+    for (let i = 0; i < scores.length; i++) {
+      if (Math.abs(angles[i] - angles[bi]) > 4 * rad && scores[i] > second) second = scores[i];
+    }
+    return {
+      angle: fine[fi],
+      score: fScores[fi],
+      peak: fScores[fi] / Math.max(1, mean),
+      margin: fScores[fi] / Math.max(1, second)
+    };
+  }
+
+  function subsetPoints(xs, ys, n, pick) {
+    const ox = [];
+    const oy = [];
+    for (let i = 0; i < n; i++) {
+      if (pick(i)) {
+        ox.push(xs[i]);
+        oy.push(ys[i]);
+      }
+    }
+    return { xs: Float32Array.from(ox), ys: Float32Array.from(oy), n: ox.length };
+  }
+
+  /**
+   * Analisis dokumen pada resolusi ~640px: masker kertas, titik tinta, orientasi garis.
+   */
+  function analyzeDocument(srcCanvas) {
+    const sw = srcCanvas.width;
+    const sh = srcCanvas.height;
+    const scale = Math.min(1, DOC_MAX_EDGE / Math.max(sw, sh));
+    const w = Math.max(48, Math.round(sw * scale));
+    const h = Math.max(48, Math.round(sh * scale));
+
+    const small = document.createElement('canvas');
+    small.width = w;
+    small.height = h;
+    const sctx = small.getContext('2d');
+    sctx.drawImage(srcCanvas, 0, 0, w, h);
+    const rgba = sctx.getImageData(0, 0, w, h).data;
+
+    const n = w * h;
+    const gray = new Float32Array(n);
+    const satRaw = new Float32Array(n);
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      const r = rgba[p];
+      const g = rgba[p + 1];
+      const b = rgba[p + 2];
+      gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+      satRaw[i] = Math.max(r, g, b) - Math.min(r, g, b);
+    }
+    const g = gaussianBlur3x3(gray, w, h);
+    const satInt = integralOf(satRaw, w, h);
+    const sat = new Float32Array(n);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const x0 = x - 2, x1 = x + 2, y0 = y - 2, y1 = y + 2;
+        const cw = Math.min(w - 1, x1) - Math.max(0, x0) + 1;
+        const ch = Math.min(h - 1, y1) - Math.max(0, y0) + 1;
+        sat[y * w + x] = integralWindow(satInt, w, h, x0, y0, x1, y1) / (cw * ch);
+      }
+    }
+
+    // Statistik kertas dari area tengah (kertas hampir pasti di sini)
+    const lumC = [];
+    const satC = [];
+    for (let y = Math.floor(h * 0.3); y < Math.ceil(h * 0.7); y++) {
+      for (let x = Math.floor(w * 0.3); x < Math.ceil(w * 0.7); x++) {
+        lumC.push(g[y * w + x]);
+        satC.push(sat[y * w + x]);
+      }
+    }
+    const lumSorted = sortedCopy(lumC);
+    const satSorted = sortedCopy(satC);
+    const paperLum = lumSorted[Math.floor(lumSorted.length * 0.65)];
+    const paperSat = satSorted[Math.floor(satSorted.length * 0.5)];
+    const lumTh = paperLum * 0.72;
+    const satTh = Math.max(40, paperSat + 30);
+
+    const rawPaper = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      rawPaper[i] = g[i] >= lumTh && sat[i] <= satTh ? 1 : 0;
+    }
+    const closed = morphBox(morphBox(rawPaper, w, h, 4, false), w, h, 4, true);
+    const comp = keepCenterComponent(closed, w, h);
+    const filled = fillMaskHoles(comp, w, h);
+    const paper = morphBox(morphBox(filled, w, h, 5, true), w, h, 5, false);
+    const paperCore = morphBox(paper, w, h, 3, true);
+
+    let paperCount = 0;
+    for (let i = 0; i < n; i++) paperCount += paper[i];
+
+    // Tinta: lebih gelap dari rerata lokal (garis tabel, teks, tulisan tangan)
+    const gInt = integralOf(g, w, h);
+    const inkXs = [];
+    const inkYs = [];
+    const R = 8;
+    for (let y = 2; y < h - 2; y++) {
+      for (let x = 2; x < w - 2; x++) {
+        const idx = y * w + x;
+        if (!paperCore[idx]) continue;
+        const x0 = x - R, x1 = x + R, y0 = y - R, y1 = y + R;
+        const cw = Math.min(w - 1, x1) - Math.max(0, x0) + 1;
+        const ch = Math.min(h - 1, y1) - Math.max(0, y0) + 1;
+        const mean = integralWindow(gInt, w, h, x0, y0, x1, y1) / (cw * ch);
+        if (g[idx] < mean - 18) {
+          inkXs.push(x);
+          inkYs.push(y);
+        }
+      }
+    }
+    let nInk = inkXs.length;
+    let xs = Float32Array.from(inkXs);
+    let ys = Float32Array.from(inkYs);
+    // Subsampel agar proyeksi tetap cepat di HP
+    if (nInk > 30000) {
+      const stride = Math.ceil(nInk / 30000);
+      const sx = [];
+      const sy = [];
+      for (let i = 0; i < nInk; i += stride) {
+        sx.push(xs[i]);
+        sy.push(ys[i]);
+      }
+      xs = Float32Array.from(sx);
+      ys = Float32Array.from(sy);
+      nInk = xs.length;
+    }
+    // Tinta "dalam": jauh dari tepi kertas (bukan bayangan/lipatan di rim kertas) = isi dokumen
+    const paperDeep = morphBox(paper, w, h, 12, true);
+    const inkDeep = new Uint8Array(nInk);
+    for (let i = 0; i < nInk; i++) inkDeep[i] = paperDeep[ys[i] * w + xs[i]];
+
+    // Gradien Sobel (dukungan tepi per sisi quad)
+    const mag = new Float32Array(n);
+    let sumMag = 0;
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const gx = (-g[row - w + x - 1] + g[row - w + x + 1] - 2 * g[row + x - 1] + 2 * g[row + x + 1] - g[row + w + x - 1] + g[row + w + x + 1]) * 0.25;
+        const gy = (-g[row - w + x - 1] - 2 * g[row - w + x] - g[row - w + x + 1] + g[row + w + x - 1] + 2 * g[row + w + x] + g[row + w + x + 1]) * 0.25;
+        const m = Math.hypot(gx, gy);
+        mag[row + x] = m;
+        sumMag += m;
+      }
+    }
+    const meanMag = sumMag / Math.max(1, (w - 2) * (h - 2));
+
+    const doc = {
+      sw, sh, w, h, g, mag, meanMag, paper, paperCore,
+      paperRatio: paperCount / n,
+      paperLum, paperSat, xs, ys, nInk, inkDeep,
+      orient: null
+    };
+    doc.orient = estimateOrientation(doc);
+    return doc;
+  }
+
+  /**
+   * Estimasi sudut garis horizontal/vertikal dokumen (global + atas/bawah + kiri/kanan).
+   * Semua sudut dalam derajat. Horizontal: arah (cos a, sin a). Vertikal: arah (-sin b, cos b).
+   */
+  function estimateOrientation(doc) {
+    const { xs, ys, nInk, w, h } = doc;
+    const deg = 180 / Math.PI;
+    if (nInk < 400) return { ok: false, reason: 'tinta-sedikit' };
+    const hr = searchAngle(xs, ys, nInk, true, w, h, -35, 35, 0.5);
+    if (!hr) return { ok: false, reason: 'tinta-sedikit' };
+    const alpha = hr.angle * deg;
+
+    // Bagi tinta menurut posisi tegak lurus garis (v) menjadi atas/bawah
+    const ca = Math.cos(hr.angle);
+    const sa = Math.sin(hr.angle);
+    const vs = new Float32Array(nInk);
+    for (let i = 0; i < nInk; i++) vs[i] = -xs[i] * sa + ys[i] * ca;
+    const vSorted = sortedCopy(vs);
+    const v10 = vSorted[Math.floor(nInk * 0.1)];
+    const v90 = vSorted[Math.floor(nInk * 0.9)];
+    const topCut = v10 + (v90 - v10) * 0.4;
+    const botCut = v10 + (v90 - v10) * 0.6;
+    const top = subsetPoints(xs, ys, nInk, (i) => vs[i] <= topCut);
+    const bot = subsetPoints(xs, ys, nInk, (i) => vs[i] >= botCut);
+    const topR = searchAngle(top.xs, top.ys, top.n, true, w, h, alpha - 8, alpha + 8, 0.5);
+    const botR = searchAngle(bot.xs, bot.ys, bot.n, true, w, h, alpha - 8, alpha + 8, 0.5);
+
+    // Garis vertikal: cari di sekitar alpha (+-20 deg)
+    const vr = searchAngle(xs, ys, nInk, false, w, h, alpha - 20, alpha + 20, 0.5);
+    let beta = alpha;
+    let betaLeft = null;
+    let betaRight = null;
+    let vConf = false;
+    if (vr) {
+      beta = vr.angle * deg;
+      vConf = vr.peak >= 1.8 && vr.margin >= 1.02;
+      const cb = Math.cos(vr.angle);
+      const sb = Math.sin(vr.angle);
+      const us = new Float32Array(nInk);
+      for (let i = 0; i < nInk; i++) us[i] = xs[i] * cb + ys[i] * sb;
+      const uSorted = sortedCopy(us);
+      const u10 = uSorted[Math.floor(nInk * 0.1)];
+      const u90 = uSorted[Math.floor(nInk * 0.9)];
+      const leftCut = u10 + (u90 - u10) * 0.4;
+      const rightCut = u10 + (u90 - u10) * 0.6;
+      const left = subsetPoints(xs, ys, nInk, (i) => us[i] <= leftCut);
+      const right = subsetPoints(xs, ys, nInk, (i) => us[i] >= rightCut);
+      const lR = searchAngle(left.xs, left.ys, left.n, false, w, h, beta - 8, beta + 8, 0.5);
+      const rR = searchAngle(right.xs, right.ys, right.n, false, w, h, beta - 8, beta + 8, 0.5);
+      betaLeft = lR ? lR.angle * deg : null;
+      betaRight = rR ? rR.angle * deg : null;
+    }
+
+    return {
+      ok: hr.peak >= 1.5 && hr.margin >= 1.03,
+      reason: hr.peak >= 1.5 && hr.margin >= 1.03 ? '' : 'garis-lemah',
+      alpha,
+      alphaTop: topR ? topR.angle * deg : alpha,
+      alphaBot: botR ? botR.angle * deg : alpha,
+      beta,
+      betaLeft,
+      betaRight,
+      vConf,
+      peak: hr.peak,
+      margin: hr.margin,
+      vPeak: vr ? vr.peak : 0
+    };
+  }
+
+  /**
+   * Bangun quad (kotak sejajar garis dokumen) dari masker kertas + titik tinta.
+   * Sisi yang tepinya tidak terlihat (kertas keluar frame) ditempatkan di luar tinta
+   * dengan margin, dan boleh melewati batas frame (diisi putih saat dipotong).
+   * Mengembalikan { quad: [4 titik px analisis], vis:{top,bottom,left,right}, ... } atau null.
+   */
+  function buildOrientedQuad(doc) {
+    const o = doc.orient;
+    if (!o || !o.ok) return null;
+    const { w, h, paper, xs, ys, nInk } = doc;
+    const rad = Math.PI / 180;
+    // Rotasi murni dengan sudut gabungan horizontal; vertikal ikut bila konsisten & yakin
+    const alpha = o.alpha * rad;
+    // Estimasi garis vertikal kurang stabil (tabel pendek-pendek) -> rotasi murni dengan sudut garis horizontal
+    const betaDeg = o.alpha;
+    const beta = betaDeg * rad;
+    const ca = Math.cos(alpha), sa = Math.sin(alpha);
+    const cb = Math.cos(beta), sb = Math.sin(beta);
+    const det = cb * ca + sb * sa;
+    if (Math.abs(det) < 0.5) return null;
+    const cx = (w - 1) / 2;
+    const cy = (h - 1) / 2;
+    // (u, v) = (x' cb + y' sb, -x' sa + y' ca); invers:
+    function toXY(u, v) {
+      return { x: (ca * u - sb * v) / det + cx, y: (sa * u + cb * v) / det + cy };
+    }
+    function toUV(x, y) {
+      const xc = x - cx, yc = y - cy;
+      return { u: xc * cb + yc * sb, v: -xc * sa + yc * ca };
+    }
+
+    // Batas grid (u,v) dari keempat sudut frame
+    let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+    for (const [px, py] of [[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]]) {
+      const p = toUV(px, py);
+      if (p.u < uMin) uMin = p.u;
+      if (p.u > uMax) uMax = p.u;
+      if (p.v < vMin) vMin = p.v;
+      if (p.v > vMax) vMax = p.v;
+    }
+    uMin = Math.floor(uMin);
+    vMin = Math.floor(vMin);
+    const gw = Math.ceil(uMax - uMin) + 1;
+    const gh = Math.ceil(vMax - vMin) + 1;
+    const Pg = new Uint8Array(gw * gh);
+    const Fg = new Uint8Array(gw * gh);
+    for (let gv = 0; gv < gh; gv++) {
+      for (let gu = 0; gu < gw; gu++) {
+        const p = toXY(uMin + gu, vMin + gv);
+        const xi = Math.round(p.x);
+        const yi = Math.round(p.y);
+        if (xi >= 0 && xi < w && yi >= 0 && yi < h) {
+          const i = gv * gw + gu;
+          Fg[i] = 1;
+          Pg[i] = paper[yi * w + xi];
+        }
+      }
+    }
+
+    // Profil tepi kertas pada tiap kolom (atas/bawah) dan baris (kiri/kanan)
+    function scanProfile(count, length, at, fromStart) {
+      const visible = [];
+      const list = [];
+      let total = 0;
+      let extreme = fromStart ? Infinity : -Infinity;
+      for (let k = 0; k < count; k++) {
+        let found = -1;
+        if (fromStart) {
+          for (let t = 0; t < length - 4; t++) {
+            if (at(k, t) && at(k, t + 1) && at(k, t + 2) && at(k, t + 3)) { found = t; break; }
+          }
+        } else {
+          for (let t = length - 1; t >= 4; t--) {
+            if (at(k, t) && at(k, t - 1) && at(k, t - 2) && at(k, t - 3)) { found = t; break; }
+          }
+        }
+        if (found < 0) continue;
+        total++;
+        if (fromStart ? found < extreme : found > extreme) extreme = found;
+        const probe = fromStart ? found - 3 : found + 3;
+        const outsideFrame = probe < 0 || probe >= length || !at(k, probe, true);
+        if (!outsideFrame) {
+          visible.push(found);
+          list.push(k, found);
+        }
+      }
+      return { visible, total, extreme, list };
+    }
+    const atP = (gu, gv, frameOnly) => (frameOnly ? Fg[gv * gw + gu] === 1 : Pg[gv * gw + gu] === 1);
+    const atPT = (gv, gu, frameOnly) => (frameOnly ? Fg[gv * gw + gu] === 1 : Pg[gv * gw + gu] === 1);
+    const topP = scanProfile(gw, gh, atP, true);
+    const botP = scanProfile(gw, gh, atP, false);
+    const leftP = scanProfile(gh, gw, atPT, true);
+    const rightP = scanProfile(gh, gw, atPT, false);
+    if (topP.total < 20 || leftP.total < 20) return null;
+
+    // Ekstensi tinta pada sumbu (u, v)
+    const us = new Float32Array(nInk);
+    const vs = new Float32Array(nInk);
+    for (let i = 0; i < nInk; i++) {
+      const p = toUV(xs[i], ys[i]);
+      us[i] = p.u;
+      vs[i] = p.v;
+    }
+    const uSorted = sortedCopy(us);
+    const vSorted = sortedCopy(vs);
+    const lo = Math.floor(nInk * 0.001);
+    const hi = Math.min(nInk - 1, Math.ceil(nInk * 0.999));
+    const inkL = uSorted[lo], inkR = uSorted[hi], inkT = vSorted[lo], inkB = vSorted[hi];
+    const spanU = inkR - inkL;
+    const spanV = inkB - inkT;
+    if (spanU < w * 0.15 || spanV < h * 0.15) return null;
+    const mU = Math.max(4, spanU * 0.025);
+    const mV = Math.max(4, spanV * 0.025);
+
+    function pctOf(arr, p) {
+      const s = Float32Array.from(arr).sort();
+      return s[Math.min(s.length - 1, Math.max(0, Math.floor(s.length * p)))];
+    }
+    const inset = 3;
+    const gSample = (u, v) => {
+      const p = toXY(u, v);
+      const xi = Math.round(p.x);
+      const yi = Math.round(p.y);
+      return xi >= 0 && xi < w && yi >= 0 && yi < h ? doc.g[yi * w + xi] : null;
+    };
+    // Kontras rata-rata di seberang tepi kertas terlihat (dalam vs luar) sebagai dukungan tepi
+    function visibleSideContrast(prof, isHorizSide, fromStart, base0) {
+      const cnt = prof.list.length >> 1;
+      if (cnt === 0) return 0;
+      const step = Math.max(1, Math.floor(cnt / 60));
+      let sum = 0;
+      let num = 0;
+      for (let i = 0; i < cnt; i += step) {
+        const k = prof.list[i * 2];
+        const found = prof.list[i * 2 + 1];
+        const dirIn = fromStart ? 1 : -1;
+        let inside = 0, outside = 0, ni = 0, no = 0;
+        for (let d = 4; d <= 9; d += 2) {
+          const a = isHorizSide ? gSample(uMin + k, vMin + found + dirIn * d) : gSample(uMin + found + dirIn * d, vMin + k);
+          const b = isHorizSide ? gSample(uMin + k, vMin + found - dirIn * d) : gSample(uMin + found - dirIn * d, vMin + k);
+          if (a !== null) { inside += a; ni++; }
+          if (b !== null) { outside += b; no++; }
+        }
+        if (ni && no) {
+          sum += Math.abs(inside / ni - outside / no);
+          num++;
+        }
+      }
+      void base0;
+      return num ? sum / num : 0;
+    }
+    const minVisible = (prof, dim, isHorizSide, fromStart) =>
+      prof.visible.length >= Math.max(20, dim * 0.12) &&
+      prof.visible.length >= prof.total * 0.25 &&
+      visibleSideContrast(prof, isHorizSide, fromStart, 0) >= 10;
+
+    const sides = {};
+    // ATAS
+    sides.top = { visible: minVisible(topP, gw, true, true) };
+    if (sides.top.visible) {
+      const inner = vMin + pctOf(topP.visible, 0.75) + inset;
+      const outer = vMin + pctOf(topP.visible, 0.05);
+      sides.top.pos = Math.max(outer, Math.min(inner, inkT - mV));
+    } else {
+      sides.top.pos = Math.max(vMin + topP.extreme, inkT - mV * 1.6);
+    }
+    // BAWAH
+    sides.bottom = { visible: minVisible(botP, gw, true, false) };
+    if (sides.bottom.visible) {
+      const inner = vMin + pctOf(botP.visible, 0.25) - inset;
+      const outer = vMin + pctOf(botP.visible, 0.95);
+      sides.bottom.pos = Math.min(outer, Math.max(inner, inkB + mV));
+    } else {
+      sides.bottom.pos = Math.min(vMin + botP.extreme, inkB + mV * 1.6);
+    }
+    // KIRI
+    sides.left = { visible: minVisible(leftP, gh, false, true) };
+    if (sides.left.visible) {
+      const inner = uMin + pctOf(leftP.visible, 0.75) + inset;
+      const outer = uMin + pctOf(leftP.visible, 0.05);
+      sides.left.pos = Math.max(outer, Math.min(inner, inkL - mU));
+    } else {
+      sides.left.pos = Math.max(uMin + leftP.extreme, inkL - mU * 1.6);
+    }
+    // KANAN
+    sides.right = { visible: minVisible(rightP, gh, false, false) };
+    if (sides.right.visible) {
+      const inner = uMin + pctOf(rightP.visible, 0.25) - inset;
+      const outer = uMin + pctOf(rightP.visible, 0.95);
+      sides.right.pos = Math.min(outer, Math.max(inner, inkR + mU));
+    } else {
+      sides.right.pos = Math.min(uMin + rightP.extreme, inkR + mU * 1.6);
+    }
+
+    const uL = sides.left.pos, uR = sides.right.pos, vT = sides.top.pos, vB = sides.bottom.pos;
+    if (uR - uL < w * 0.25 || vB - vT < h * 0.25) return null;
+    const quad = [toXY(uL, vT), toXY(uR, vT), toXY(uR, vB), toXY(uL, vB)];
+    return { quad, sides, uL, uR, vT, vB, betaDeg, alphaDeg: o.alpha, toXY, toUV, inkBox: { inkL, inkR, inkT, inkB } };
+  }
+
+
+  /* =========================================================================
+   * Validasi quad ketat (gerbang terakhir SEBELUM warp, berlaku untuk A/B/C/D)
+   * ========================================================================= */
+  function pointInConvexQuad(px, py, q) {
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = q[i];
+      const b = q[(i + 1) % 4];
+      const cross = (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x);
+      if (cross !== 0) {
+        const s = cross > 0 ? 1 : -1;
+        if (sign === 0) sign = s;
+        else if (s !== sign) return false;
+      }
+    }
+    return true;
+  }
+
+  function normToDocPx(c, doc) {
+    return { x: c.x * (doc.w - 1), y: c.y * (doc.h - 1) };
+  }
+
+  function docPxToNorm(p, doc) {
+    // Pusat piksel analisis -> koordinat piksel sumber -> normalisasi [0..1] (boleh di luar frame)
+    const sx = ((p.x + 0.5) * doc.sw) / doc.w - 0.5;
+    const sy = ((p.y + 0.5) * doc.sh) / doc.h - 0.5;
+    return { x: sx / (doc.sw - 1), y: sy / (doc.sh - 1) };
+  }
+
+  /**
+   * Menilai quad (4 titik px analisis, urutan TL,TR,BR,BL; boleh melewati frame).
+   * Aturan (semua WAJIB lolos):
+   *  1. Kemiringan: sudut tepi atas/bawah vs garis dokumen (atas/bawah) <= QUAD_TILT_TOL_DEG,
+   *     skew tepi kiri/kanan vs garis vertikal <= QUAD_SKEW_TOL_DEG (atau 6 deg bila tak terukur).
+   *  2. Isi tidak terpotong: tinta di luar quad <= QUAD_MAX_CUT_RATIO.
+   *  3. Dukungan tepi per sisi (sisi yang ada di dalam frame & bukan tepi kertas terdeteksi mask).
+   *  4. Geometri: cembung, luas cukup, bagian di luar frame <= 30%.
+   */
+  function validateQuadForWarp(quad, doc, opts) {
+    const o = opts || {};
+    const m = { tiltTop: null, tiltBot: null, skewL: null, skewR: null, cut: 0, sideSupport: [], sideContrast: [], outside: 0 };
+    const fail = (reason) => ({ ok: false, reason, metrics: m });
+    const { w, h } = doc;
+    if (!isConvexQuad(quad.map((p) => ({ x: p.x / w, y: p.y / h })))) return fail('tidak-cembung');
+    let area = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = quad[i];
+      const b = quad[(i + 1) % 4];
+      area += a.x * b.y - b.x * a.y;
+    }
+    area = Math.abs(area) / 2;
+    if (area < w * h * 0.2) return fail('luas-kecil');
+
+    // Bagian quad di luar frame
+    let outCnt = 0;
+    const G = 24;
+    for (let iy = 0; iy < G; iy++) {
+      for (let ix = 0; ix < G; ix++) {
+        const u = (ix + 0.5) / G;
+        const v = (iy + 0.5) / G;
+        const tx = quad[0].x + (quad[1].x - quad[0].x) * u;
+        const ty = quad[0].y + (quad[1].y - quad[0].y) * u;
+        const bx = quad[3].x + (quad[2].x - quad[3].x) * u;
+        const by = quad[3].y + (quad[2].y - quad[3].y) * u;
+        const x = tx + (bx - tx) * v;
+        const y = ty + (by - ty) * v;
+        if (x < 0 || x > w - 1 || y < 0 || y > h - 1) outCnt++;
+      }
+    }
+    m.outside = outCnt / (G * G);
+    if (m.outside > 0.3) return fail('terlalu-banyak-di-luar-frame');
+
+    // 1. Kemiringan hasil warp
+    const deg = 180 / Math.PI;
+    const aTop = Math.atan2(quad[1].y - quad[0].y, quad[1].x - quad[0].x) * deg;
+    const aBot = Math.atan2(quad[2].y - quad[3].y, quad[2].x - quad[3].x) * deg;
+    const bLeft = Math.atan2(-(quad[3].x - quad[0].x), quad[3].y - quad[0].y) * deg;
+    const bRight = Math.atan2(-(quad[2].x - quad[1].x), quad[2].y - quad[1].y) * deg;
+    const ori = doc.orient;
+    if (ori && ori.ok) {
+      m.tiltTop = Math.abs(aTop - ori.alphaTop);
+      m.tiltBot = Math.abs(aBot - ori.alphaBot);
+      if (m.tiltTop > QUAD_TILT_TOL_DEG || m.tiltBot > QUAD_TILT_TOL_DEG) return fail('miring-melebihi-batas');
+      const refL = ori.vConf && ori.betaLeft !== null ? ori.betaLeft : ori.alpha;
+      const refR = ori.vConf && ori.betaRight !== null ? ori.betaRight : ori.alpha;
+      const tolV = ori.vConf ? QUAD_SKEW_TOL_DEG : 6;
+      m.skewL = Math.abs(bLeft - refL);
+      m.skewR = Math.abs(bRight - refR);
+      if (m.skewL > tolV || m.skewR > tolV) return fail('skew-melebihi-batas');
+    } else {
+      // Tanpa garis dokumen yang terukur: minimal kedua sisi horizontal & vertikal harus saling sejajar
+      m.tiltTop = Math.abs(aTop - aBot);
+      m.skewL = Math.abs(bLeft - bRight);
+      if (m.tiltTop > QUAD_TILT_TOL_DEG * 1.2 || m.skewL > QUAD_SKEW_TOL_DEG * 1.4) return fail('tepi-tidak-sejajar');
+      if (Math.abs(aTop) > 20) return fail('miring-tanpa-acuan');
+    }
+
+    // 2. Isi tidak terpotong
+    if (doc.nInk >= 200) {
+      let outside = 0;
+      let deepTotal = 0;
+      for (let i = 0; i < doc.nInk; i++) {
+        if (!doc.inkDeep[i]) continue;
+        deepTotal++;
+        if (!pointInConvexQuad(doc.xs[i], doc.ys[i], quad)) outside++;
+      }
+      m.cut = deepTotal ? outside / deepTotal : 0;
+      if (m.cut > QUAD_MAX_CUT_RATIO) return fail('isi-terpotong');
+    }
+
+    // 3. Dukungan tepi per sisi (gradien + kontras dalam-vs-luar)
+    const cx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) / 4;
+    const cy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) / 4;
+    const sideNames = ['top', 'right', 'bottom', 'left'];
+    const supportTh = Math.max(10, doc.meanMag * 1.35);
+    for (let i = 0; i < 4; i++) {
+      const name = sideNames[i];
+      if (o.skipSides && o.skipSides[name]) {
+        m.sideSupport.push(null);
+        m.sideContrast.push(null);
+        continue;
+      }
+      const a = quad[i];
+      const b = quad[(i + 1) % 4];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      let nx = -dy / len;
+      let ny = dx / len;
+      if ((cx - (a.x + b.x) / 2) * nx + (cy - (a.y + b.y) / 2) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      let hits = 0;
+      let used = 0;
+      let borderSamples = 0;
+      let contrastSum = 0;
+      let contrastN = 0;
+      const S = 30;
+      for (let s = 1; s <= S; s++) {
+        const t = 0.08 + (0.84 * s) / (S + 1);
+        const sx = a.x + dx * t;
+        const sy = a.y + dy * t;
+        // Sampel di luar/dekat batas frame = tepi frame/kertas keluar frame (tidak dinilai)
+        if (sx < 4 || sx > w - 5 || sy < 4 || sy > h - 5) {
+          borderSamples++;
+          continue;
+        }
+        used++;
+        let maxLocal = 0;
+        for (let k = -4; k <= 4; k++) {
+          const px = Math.round(sx + nx * k);
+          const py = Math.round(sy + ny * k);
+          if (px >= 1 && px < w - 1 && py >= 1 && py < h - 1) {
+            const mg = doc.mag[py * w + px];
+            if (mg > maxLocal) maxLocal = mg;
+          }
+        }
+        if (maxLocal >= supportTh) hits++;
+        const ix = Math.round(sx + nx * 8);
+        const iy = Math.round(sy + ny * 8);
+        const ox = Math.round(sx - nx * 8);
+        const oy = Math.round(sy - ny * 8);
+        if (ix >= 0 && ix < w && iy >= 0 && iy < h && ox >= 0 && ox < w && oy >= 0 && oy < h) {
+          contrastSum += Math.abs(doc.g[iy * w + ix] - doc.g[oy * w + ox]);
+          contrastN++;
+        }
+      }
+      if (used < 6) {
+        // Sisi hampir seluruhnya di luar/pada tepi frame: tidak ada tepi yang bisa dinilai,
+        // quad tidak memotong apa pun di sana (isi diuji pada aturan 2).
+        m.sideSupport.push(null);
+        m.sideContrast.push(null);
+        continue;
+      }
+      const ratio = hits / used;
+      const contrast = contrastN ? contrastSum / contrastN : 0;
+      m.sideSupport.push(Number(ratio.toFixed(2)));
+      m.sideContrast.push(Number(contrast.toFixed(1)));
+      if (ratio < QUAD_MIN_SIDE_SUPPORT) return fail(`dukungan-tepi-lemah-${name}`);
+      if (contrast < QUAD_MIN_SIDE_CONTRAST) return fail(`kontras-tepi-lemah-${name}`);
+    }
+    return { ok: true, reason: '', metrics: m };
+  }
+
+  /**
+   * Validasi pasca-warp: ukur sisa kemiringan garis pada HASIL warp (bukan pada quad).
+   * Mengembalikan { ok, residual: { all, top, bottom } } dalam derajat.
+   */
+  function checkWarpedTilt(canvas) {
+    const scale = Math.min(1, DOC_MAX_EDGE / Math.max(canvas.width, canvas.height));
+    const w = Math.max(48, Math.round(canvas.width * scale));
+    const h = Math.max(48, Math.round(canvas.height * scale));
+    const small = document.createElement('canvas');
+    small.width = w;
+    small.height = h;
+    const sctx = small.getContext('2d');
+    sctx.drawImage(canvas, 0, 0, w, h);
+    const rgba = sctx.getImageData(0, 0, w, h).data;
+    const gray = new Float32Array(w * h);
+    for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+      gray[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+    }
+    const g = gaussianBlur3x3(gray, w, h);
+    const gInt = integralOf(g, w, h);
+    const px = [];
+    const py = [];
+    const R = 8;
+    for (let y = 2; y < h - 2; y++) {
+      for (let x = 2; x < w - 2; x++) {
+        const x0 = x - R, x1 = x + R, y0 = y - R, y1 = y + R;
+        const cw = Math.min(w - 1, x1) - Math.max(0, x0) + 1;
+        const ch = Math.min(h - 1, y1) - Math.max(0, y0) + 1;
+        const mean = integralWindow(gInt, w, h, x0, y0, x1, y1) / (cw * ch);
+        // Tinta: gelap terhadap lingkungan DAN bukan area latar gelap/pinggir hasil warp
+        if (g[y * w + x] < mean - 18 && g[y * w + x] > 20) {
+          px.push(x);
+          py.push(y);
+        }
+      }
+    }
+    let n = px.length;
+    if (n < 400) return { ok: true, measured: false, residual: null };
+    let xs = Float32Array.from(px);
+    let ys = Float32Array.from(py);
+    if (n > 30000) {
+      const stride = Math.ceil(n / 30000);
+      const sx = [];
+      const sy = [];
+      for (let i = 0; i < n; i += stride) { sx.push(xs[i]); sy.push(ys[i]); }
+      xs = Float32Array.from(sx);
+      ys = Float32Array.from(sy);
+      n = xs.length;
+    }
+    const deg = 180 / Math.PI;
+    const all = searchAngle(xs, ys, n, true, w, h, -10, 10, 0.25);
+    if (!all || all.peak < 1.4) return { ok: true, measured: false, residual: null };
+    const top = subsetPoints(xs, ys, n, (i) => ys[i] < h * 0.45);
+    const bot = subsetPoints(xs, ys, n, (i) => ys[i] > h * 0.55);
+    const tr = searchAngle(top.xs, top.ys, top.n, true, w, h, -10, 10, 0.25);
+    const br = searchAngle(bot.xs, bot.ys, bot.n, true, w, h, -10, 10, 0.25);
+    const residual = {
+      all: all.angle * deg,
+      top: tr ? tr.angle * deg : all.angle * deg,
+      bottom: br ? br.angle * deg : all.angle * deg
+    };
+    const ok = Math.abs(residual.all) <= 2.5 && Math.abs(residual.top) <= 3 && Math.abs(residual.bottom) <= 3;
+    return { ok, measured: true, residual };
+  }
+
   /**
    * Mendeteksi 4 sudut dokumen dari canvas secara ringan (downscale ~360px).
    * Mengembalikan { confident: boolean, corners: [{x,y}..4] | null } dalam koordinat normalisasi [0..1].
@@ -1651,16 +2650,16 @@
       const minEdgeLen = Math.min(w, h) * 0.18;
       const edgeSupportThresh = Math.max(10, meanMag * 1.35);
 
-      let bestConfident = null;
+      const confidentList = [];
       let bestFallback = null;
 
-      for (const pxQuad of candidates) {
+      function evaluateCandidate(pxQuad, source) {
         const normQuad = pxQuad.map((p) => ({
           x: clamp(p.x / (w - 1), 0, 1),
           y: clamp(p.y / (h - 1), 0, 1)
         }));
 
-        if (!isConvexQuad(normQuad)) continue;
+        if (!isConvexQuad(normQuad)) return;
         const areaRatio = quadArea(normQuad);
 
         const sides = [];
@@ -1779,29 +2778,95 @@
           avgContrast >= 18;
 
         if (isConfident) {
-          if (!bestConfident || score > bestConfident.score) {
-            bestConfident = { corners: normQuad, score };
+          confidentList.push({ corners: normQuad, score, source });
+        }
+      }
+
+      for (const pxQuad of candidates) evaluateCandidate(pxQuad, 'A/B');
+
+      // ---- Gerbang akhir: SEMUA strategi (D, A, B, C) wajib lolos validateQuadForWarp ----
+      const accepted = [];
+      const rejected = [];
+      let hint = null;
+      const info = {};
+      let doc = null;
+      try {
+        doc = analyzeDocument(srcCanvas);
+      } catch {
+        doc = null;
+      }
+
+      const clampHint = (corners) => {
+        const c = corners.map((p) => ({ x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) }));
+        return isConvexQuad(c) && !isFullCrop(c) ? c : null;
+      };
+
+      function tryAccept(source, normCorners, score, opts) {
+        if (!doc) return false;
+        const docQuad = normCorners.map((p) => normToDocPx(p, doc));
+        const res = validateQuadForWarp(docQuad, doc, opts);
+        info[source] = { ok: res.ok, reason: res.reason, metrics: res.metrics };
+        if (res.ok) {
+          accepted.push({ source, corners: normCorners, score });
+          return true;
+        }
+        rejected.push({ source, corners: normCorners, score });
+        return false;
+      }
+
+      if (doc) {
+        // Strategi D: kotak sejajar garis dokumen (tahan miring besar & tepi keluar frame)
+        try {
+          const dq = buildOrientedQuad(doc);
+          if (dq) {
+            const normCorners = dq.quad.map((p) => docPxToNorm(p, doc));
+            const ok = tryAccept('D', normCorners, 10, {
+              skipSides: { top: true, right: true, bottom: true, left: true }
+            });
+            info.D.sides = Object.fromEntries(Object.entries(dq.sides).map(([k, v]) => [k, v.visible]));
+            if (!ok) hint = clampHint(normCorners);
+          } else {
+            info.D = { ok: false, reason: doc.orient && doc.orient.ok ? 'kotak-tidak-terbentuk' : 'orientasi-tidak-yakin' };
+          }
+        } catch {
+          info.D = { ok: false, reason: 'error' };
+        }
+        info.orient = doc.orient;
+
+        // Strategi A/B: tepi kertas di atas latar kontras (setelah lolos gate Pass 1)
+        confidentList.sort((a, b) => b.score - a.score);
+        for (const cand of confidentList.slice(0, 3)) {
+          tryAccept(cand.source || 'A/B', cand.corners, cand.score, {});
+        }
+
+        // Pass 2: Strategi C — garis lurus terarah. TIDAK lagi bypass: harus lolos gate Pass 1
+        // yang sama + validateQuadForWarp seperti strategi lain.
+        if (accepted.length === 0) {
+          const gridQuad = detectLineGridQuad(blurred, absGx, absGy, mag, meanMag, w, h);
+          if (gridQuad) {
+            const before = confidentList.length;
+            const gPx = gridQuad.map((p) => ({ x: p.x * (w - 1), y: p.y * (h - 1) }));
+            evaluateCandidate(gPx, 'C');
+            if (confidentList.length > before) {
+              tryAccept('C', gridQuad, 1, {});
+            } else {
+              info.C = { ok: false, reason: 'gagal-gate-kepercayaan' };
+              if (!hint) hint = clampHint(gridQuad);
+            }
           }
         }
       }
 
-      if (bestConfident) {
-        return { confident: true, corners: bestConfident.corners };
+      const paperInfo = doc ? { paper: doc.paper, w: doc.w, h: doc.h, sw: doc.sw, sh: doc.sh } : null;
+      if (accepted.length > 0) {
+        accepted.sort((a, b) => b.score - a.score);
+        return { confident: true, corners: accepted[0].corners, candidates: accepted, paperInfo, info };
       }
-
-      // Pass 2: Strategi C — Deteksi garis lurus terarah (Hough + WLS) untuk formulir/tabel
-      // hampir-penuh-frame atau di atas latar seputih kertas
-      const gridQuad = detectLineGridQuad(blurred, absGx, absGy, mag, meanMag, w, h);
-      if (gridQuad) {
-        return { confident: true, corners: gridQuad };
-      }
-
-      if (bestFallback) {
-        return { confident: false, corners: bestFallback.corners };
-      }
-      return { confident: false, corners: null };
+      if (!hint && bestFallback) hint = bestFallback.corners;
+      if (!hint && rejected.length > 0) hint = clampHint(rejected[0].corners);
+      return { confident: false, corners: hint, candidates: [], info };
     } catch {
-      return { confident: false, corners: null };
+      return { confident: false, corners: null, candidates: [] };
     }
   }
 
