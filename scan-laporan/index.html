@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0B3B49">
+  <meta name="description" content="ScanLaporan — Pemindai dokumen laporan mingguan PT Procon Water menjadi PDF secara offline di perangkat Anda.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ScanLaporan">
+  <title>ScanLaporan — Pemindai Dokumen PT Procon Water</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header Aplikasi -->
+    <header class="app-header">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="Logo ScanLaporan" class="brand-logo" width="44" height="44">
+        <div class="brand-text">
+          <h1>ScanLaporan</h1>
+          <p>PT Procon Water &bull; Scan ke PDF</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btnInstall" class="btn-install" hidden aria-label="Pasang aplikasi ScanLaporan">
+          Pasang App
+        </button>
+        <span class="privacy-badge" title="Semua foto diproses di HP/browser Anda, tanpa dikirim ke server">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          100% Lokal
+        </span>
+      </div>
+    </header>
+
+    <!-- Area Notifikasi / Error -->
+    <div id="statusBanner" class="status-banner" role="alert" aria-live="polite" hidden></div>
+
+    <!-- Konten Utama -->
+    <main class="app-main">
+      <!-- Tombol Ambil Foto & Pilih Galeri -->
+      <section class="capture-section" aria-label="Tambah halaman dokumen">
+        <div class="capture-grid">
+          <button type="button" id="btnCamera" class="capture-btn capture-btn-primary">
+            <span class="capture-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+            </span>
+            <span class="capture-label">
+              <strong>Foto Kamera</strong>
+              <small>Foto dokumen langsung</small>
+            </span>
+          </button>
+
+          <button type="button" id="btnGallery" class="capture-btn capture-btn-secondary">
+            <span class="capture-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+            </span>
+            <span class="capture-label">
+              <strong>Pilih Galeri</strong>
+              <small>Bisa pilih banyak foto</small>
+            </span>
+          </button>
+        </div>
+
+        <!-- Input file tersembunyi -->
+        <input type="file" id="inputCamera" accept="image/*" capture="environment" hidden>
+        <input type="file" id="inputGallery" accept="image/*" multiple hidden>
+      </section>
+
+      <!-- Daftar Halaman -->
+      <section class="pages-section" aria-label="Daftar halaman scan">
+        <div class="pages-header">
+          <div class="pages-title">
+            <h2>Daftar Halaman</h2>
+            <span id="pageCountBadge" class="count-badge">0 halaman</span>
+          </div>
+          <button type="button" id="btnClearAll" class="btn-text-danger" hidden>
+            Hapus Semua
+          </button>
+        </div>
+
+        <!-- Tampilan Kosong -->
+        <div id="emptyState" class="empty-state">
+          <div class="empty-illustration" aria-hidden="true">
+            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="8" y1="13" x2="16" y2="13"></line>
+              <line x1="8" y1="17" x2="13" y2="17"></line>
+            </svg>
+          </div>
+          <h3>Belum ada halaman</h3>
+          <p>Mulai dengan memotret dokumen atau memilih foto laporan dari galeri HP Anda.</p>
+          <ol class="steps-hint">
+            <li>Tekan <strong>Foto Kamera</strong> atau <strong>Pilih Galeri</strong></li>
+            <li>Ketuk halaman untuk <strong>Crop, Putar, atau Filter</strong></li>
+            <li>Atur urutan &amp; tekan <strong>Unduh PDF</strong></li>
+          </ol>
+        </div>
+
+        <!-- Grid Kartu Halaman -->
+        <ul id="pagesList" class="pages-list" hidden></ul>
+      </section>
+    </main>
+
+    <!-- Panel Export PDF (Sticky Bawah) -->
+    <footer class="export-bar">
+      <div class="export-inner">
+        <div class="filename-group">
+          <label for="pdfFilename" class="filename-label">Nama File PDF</label>
+          <div class="filename-input-wrap">
+            <input
+              type="text"
+              id="pdfFilename"
+              class="filename-input"
+              placeholder="Laporan-YYYY-MM-DD"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="100"
+            >
+            <span class="filename-ext">.pdf</span>
+          </div>
+        </div>
+
+        <button type="button" id="btnExportPdf" class="btn-export" disabled>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span id="btnExportLabel">Unduh PDF</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modal Editor Halaman -->
+  <div id="editorModal" class="editor-modal" role="dialog" aria-modal="true" aria-labelledby="editorTitle" hidden>
+    <div class="editor-container">
+      <div class="editor-header">
+        <button type="button" id="btnEditorCancel" class="btn-editor-ghost">Batal</button>
+        <h2 id="editorTitle">Edit Halaman 1</h2>
+        <button type="button" id="btnEditorApply" class="btn-editor-save">Simpan</button>
+      </div>
+
+      <!-- Area Preview & Crop 4 Sudut -->
+      <div class="editor-stage" id="editorStage">
+        <canvas id="editorCanvas" class="editor-canvas"></canvas>
+        <p class="crop-hint">Geser 4 titik sudut untuk memotong tepi dokumen</p>
+      </div>
+
+      <!-- Kontrol Editor -->
+      <div class="editor-controls">
+        <!-- Baris Aksi Cepat: Putar & Reset Crop -->
+        <div class="quick-tools">
+          <button type="button" id="btnRotate" class="tool-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+            Putar 90°
+          </button>
+          <button type="button" id="btnResetCrop" class="tool-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"></path>
+              <path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"></path>
+            </svg>
+            Reset Crop
+          </button>
+          <button type="button" id="btnResetAll" class="tool-btn">
+            Reset Semua
+          </button>
+        </div>
+
+        <!-- Pilihan Filter -->
+        <div class="control-group">
+          <span class="control-label">Filter Warna</span>
+          <div class="filter-chips" role="radiogroup" aria-label="Filter warna dokumen">
+            <button type="button" class="filter-chip active" data-filter="original">Asli</button>
+            <button type="button" class="filter-chip" data-filter="grayscale">Grayscale</button>
+            <button type="button" class="filter-chip" data-filter="bw">Hitam-Putih</button>
+            <button type="button" class="filter-chip" data-filter="highcontrast">Kontras Tinggi</button>
+          </div>
+        </div>
+
+        <!-- Slider Kecerahan & Kontras -->
+        <div class="sliders-grid">
+          <label class="slider-item">
+            <div class="slider-head">
+              <span>Kecerahan</span>
+              <output id="valBrightness">0</output>
+            </div>
+            <input type="range" id="rangeBrightness" min="-50" max="50" step="1" value="0">
+          </label>
+
+          <label class="slider-item">
+            <div class="slider-head">
+              <span>Kontras</span>
+              <output id="valContrast">0</output>
+            </div>
+            <input type="range" id="rangeContrast" min="-50" max="50" step="1" value="0">
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay Loading (untuk proses banyak foto / export PDF) -->
+  <div id="loadingOverlay" class="loading-overlay" hidden>
+    <div class="loading-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loadingText">Memproses...</p>
+    </div>
+  </div>
+
+  <!-- Library jsPDF lokal (offline) -->
+  <script src="./vendor/jspdf.umd.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
