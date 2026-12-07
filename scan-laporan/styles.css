@@ -717,14 +717,15 @@ input {
 }
 
 .filter-chips {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .filter-chip {
+  flex: 1 1 auto;
   min-height: 38px;
-  padding: 6px 4px;
+  padding: 6px 8px;
   border-radius: 9px;
   border: 1px solid rgba(186, 230, 253, 0.22);
   background: rgba(255, 255, 255, 0.06);

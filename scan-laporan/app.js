@@ -16,6 +16,7 @@
   const META_SESSION_KEY = 'session';
 
   const FILTER_LABELS = {
+    auto: 'Scan Otomatis',
     original: 'Asli',
     grayscale: 'Grayscale',
     bw: 'Hitam-Putih',
@@ -33,7 +34,7 @@
       pageId: null,
       rotation: 0,
       corners: defaultCorners(),
-      filter: 'original',
+      filter: 'auto',
       brightness: 0,
       contrast: 0,
       rotatedCanvas: null,
@@ -197,7 +198,7 @@
       const ed = state.editor;
       ed.rotation = 0;
       ed.corners = defaultCorners();
-      ed.filter = 'original';
+      ed.filter = 'auto';
       ed.brightness = 0;
       ed.contrast = 0;
       syncEditorControlsUI();
@@ -325,9 +326,9 @@
       );
     } else if (addedCount > 0) {
       showBanner(
-        `${addedCount} halaman berhasil ditambahkan. Ketuk halaman untuk crop atau filter.`,
+        `${addedCount} halaman ditambahkan dengan Scan Otomatis. Ketuk halaman jika ingin crop atau ubah filter.`,
         'success',
-        3500
+        3800
       );
     }
   }
@@ -366,15 +367,22 @@
   }
 
   function createPageFromCanvas(canvas) {
+    const processedCanvas = document.createElement('canvas');
+    processedCanvas.width = canvas.width;
+    processedCanvas.height = canvas.height;
+    const ctx = processedCanvas.getContext('2d');
+    ctx.drawImage(canvas, 0, 0);
+    applyImageAdjustments(processedCanvas, 'auto', 0, 0);
+
     return {
       id: `pg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       originalCanvas: canvas,
       rotation: 0,
       corners: defaultCorners(),
-      filter: 'original',
+      filter: 'auto',
       brightness: 0,
       contrast: 0,
-      processedDataUrl: canvas.toDataURL('image/jpeg', 0.88),
+      processedDataUrl: processedCanvas.toDataURL('image/jpeg', 0.88),
       width: canvas.width,
       height: canvas.height
     };
@@ -939,7 +947,7 @@
   }
 
   /**
-   * Terapkan filter warna (Asli / Grayscale / Hitam-Putih / Kontras Tinggi)
+   * Terapkan filter warna (Scan Otomatis / Asli / Grayscale / Hitam-Putih / Kontras Tinggi)
    * serta slider kecerahan & kontras langsung pada piksel canvas.
    */
   function applyImageAdjustments(canvas, filter, brightness, contrast) {
@@ -950,8 +958,10 @@
     const d = imgData.data;
 
     // Faktor kontras & offset kecerahan
-    const brightOffset = brightness * 2.2; // -110..+110
-    const extraContrast = filter === 'highcontrast' ? 38 : filter === 'bw' ? 28 : 0;
+    const extraBrightOffset = filter === 'auto' ? 14 : 0;
+    const brightOffset = brightness * 2.2 + extraBrightOffset;
+    const extraContrast =
+      filter === 'highcontrast' ? 38 : filter === 'bw' ? 28 : filter === 'auto' ? 24 : 0;
     const totalContrast = clamp(contrast + extraContrast, -90, 95);
     const cVal = totalContrast * 2.55;
     const cFactor = (259 * (cVal + 255)) / (255 * (259 - cVal));
@@ -976,7 +986,16 @@
       let g = cFactor * (d[i + 1] + brightOffset - 128) + 128;
       let b = cFactor * (d[i + 2] + brightOffset - 128) + 128;
 
-      if (filter === 'grayscale') {
+      if (filter === 'auto') {
+        r = clamp(r, 0, 255);
+        g = clamp(g, 0, 255);
+        b = clamp(b, 0, 255);
+        // Kurangi saturasi 20% agar tampilan seperti hasil scan namun warna tetap terbaca
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        d[i] = clamp(lum + (r - lum) * 0.8, 0, 255);
+        d[i + 1] = clamp(lum + (g - lum) * 0.8, 0, 255);
+        d[i + 2] = clamp(lum + (b - lum) * 0.8, 0, 255);
+      } else if (filter === 'grayscale') {
         const gray = clamp(0.299 * r + 0.587 * g + 0.114 * b, 0, 255);
         d[i] = d[i + 1] = d[i + 2] = gray;
       } else if (filter === 'bw') {
