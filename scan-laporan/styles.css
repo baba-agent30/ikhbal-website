@@ -175,7 +175,7 @@ input {
 .app-main {
   flex: 1;
   padding: 16px;
-  padding-bottom: 140px;
+  padding-bottom: 210px;
 }
 
 /* Capture Buttons */
@@ -488,11 +488,65 @@ input {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.compression-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.compression-group .filename-label {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+.compress-segment {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  flex: 1;
+  max-width: 300px;
+}
+
+.compress-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.compress-btn.active {
+  background: var(--teal-800);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(8, 44, 54, 0.2);
+}
+
+.compress-btn:active {
+  transform: scale(0.97);
+}
+
+.export-action-row {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
 @media (min-width: 540px) {
-  .export-inner {
+  .export-action-row {
     flex-direction: row;
     align-items: flex-end;
   }

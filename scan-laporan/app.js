@@ -6,7 +6,16 @@
 
   const MAX_WORKING_EDGE = 1800; // Batas sisi terpanjang agar hemat RAM di HP
   const MAX_WARP_EDGE = 1600;    // Batas hasil crop perspektif agar cepat & tajam
+  const MAX_DETECT_EDGE = 360;   // Batas downscale deteksi tepi dokumen agar cepat di HP
   const STAGE_PAD = 24;          // Padding area canvas editor agar sudut mudah digeser
+
+  // Preset kompresi PDF (sisi terpanjang piksel & kualitas JPEG)
+  const PDF_COMPRESSION_PRESETS = {
+    high: { id: 'high', label: 'Tinggi', maxEdge: 1800, quality: 0.92 },
+    medium: { id: 'medium', label: 'Sedang', maxEdge: 1400, quality: 0.80 },
+    low: { id: 'low', label: 'Hemat', maxEdge: 1000, quality: 0.65 }
+  };
+  const DEFAULT_COMPRESSION_PRESET = 'medium';
 
   // Konfigurasi IndexedDB lokal (100% di perangkat, tanpa backend/cloud)
   const DB_NAME = 'ScanLaporanDB';
@@ -26,6 +35,7 @@
   // State utama aplikasi
   const state = {
     pages: [],
+    compressionPreset: DEFAULT_COMPRESSION_PRESET,
     deferredInstallPrompt: null,
     db: null,
     dbUnavailable: false,
@@ -57,6 +67,7 @@
     emptyState: document.getElementById('emptyState'),
     pagesList: document.getElementById('pagesList'),
     pdfFilename: document.getElementById('pdfFilename'),
+    compressionButtons: Array.from(document.querySelectorAll('.compress-btn')),
     btnExportPdf: document.getElementById('btnExportPdf'),
     btnExportLabel: document.getElementById('btnExportLabel'),
     editorModal: document.getElementById('editorModal'),
@@ -85,6 +96,7 @@
    * ========================================================================= */
   async function init() {
     els.pdfFilename.value = getDefaultFilename();
+    syncCompressionUI();
     bindEvents();
     renderPagesList();
     registerServiceWorker();
@@ -165,12 +177,23 @@
     els.pdfFilename.addEventListener('input', () => {
       clearTimeout(filenameSaveTimer);
       filenameSaveTimer = setTimeout(() => {
-        saveFilenameToStorage(els.pdfFilename.value);
+        saveSessionMetaToStorage();
       }, 250);
     });
     els.pdfFilename.addEventListener('change', () => {
       clearTimeout(filenameSaveTimer);
-      saveFilenameToStorage(els.pdfFilename.value);
+      saveSessionMetaToStorage();
+    });
+
+    // Pilihan kompresi PDF (Tinggi / Sedang / Hemat)
+    els.compressionButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const presetId = btn.dataset.preset;
+        if (!PDF_COMPRESSION_PRESETS[presetId]) return;
+        state.compressionPreset = presetId;
+        syncCompressionUI();
+        saveSessionMetaToStorage();
+      });
     });
 
     // Export PDF
@@ -262,6 +285,28 @@
     return val > 0 ? `+${val}` : String(val);
   }
 
+  function nextFrame() {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => setTimeout(resolve, 0));
+    });
+  }
+
+  function syncCompressionUI() {
+    els.compressionButtons.forEach((btn) => {
+      const active = btn.dataset.preset === state.compressionPreset;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function formatFileSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '0 KB';
+    if (bytes >= 1024 * 1024) {
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
   /* =========================================================================
    * Muat Foto dari Kamera / Galeri
    * ========================================================================= */
@@ -294,14 +339,19 @@
 
     setLoading(true, `Memuat ${validFiles.length} foto...`);
     let addedCount = 0;
+    let autoCroppedCount = 0;
     const failedNames = [];
 
     try {
       for (let i = 0; i < validFiles.length; i++) {
         setLoading(true, `Memuat foto ${i + 1} dari ${validFiles.length}...`);
+        await nextFrame();
         try {
           const canvas = await loadFileToNormalizedCanvas(validFiles[i]);
+          setLoading(true, `Mendeteksi tepi dokumen (${i + 1}/${validFiles.length})...`);
+          await nextFrame();
           const page = createPageFromCanvas(canvas);
+          if (page.autoCrop) autoCroppedCount++;
           state.pages.push(page);
           addedCount++;
         } catch {
@@ -325,11 +375,13 @@
         6500
       );
     } else if (addedCount > 0) {
-      showBanner(
-        `${addedCount} halaman ditambahkan dengan Scan Otomatis. Ketuk halaman jika ingin crop atau ubah filter.`,
-        'success',
-        3800
-      );
+      const msg =
+        autoCroppedCount === addedCount
+          ? `${addedCount} halaman ditambahkan dengan Crop Otomatis & Scan Otomatis. Ketuk halaman untuk koreksi manual.`
+          : autoCroppedCount > 0
+            ? `${addedCount} halaman ditambahkan (${autoCroppedCount} di-crop otomatis). Ketuk halaman untuk koreksi manual.`
+            : `${addedCount} halaman ditambahkan dengan Scan Otomatis. Ketuk halaman jika ingin crop atau ubah filter.`;
+      showBanner(msg, 'success', 4200);
     }
   }
 
@@ -367,24 +419,42 @@
   }
 
   function createPageFromCanvas(canvas) {
-    const processedCanvas = document.createElement('canvas');
-    processedCanvas.width = canvas.width;
-    processedCanvas.height = canvas.height;
-    const ctx = processedCanvas.getContext('2d');
-    ctx.drawImage(canvas, 0, 0);
+    const detection = detectDocumentQuad(canvas);
+    let corners = defaultCorners();
+    let autoCrop = false;
+    let detectedCorners = null;
+    let processedCanvas;
+
+    if (detection.confident && detection.corners && !isFullCrop(detection.corners)) {
+      corners = cloneCorners(detection.corners);
+      autoCrop = true;
+      processedCanvas = warpPerspectiveQuad(canvas, corners);
+    } else {
+      if (detection.corners && !isFullCrop(detection.corners)) {
+        detectedCorners = cloneCorners(detection.corners);
+      }
+      processedCanvas = document.createElement('canvas');
+      processedCanvas.width = canvas.width;
+      processedCanvas.height = canvas.height;
+      const ctx = processedCanvas.getContext('2d');
+      ctx.drawImage(canvas, 0, 0);
+    }
+
     applyImageAdjustments(processedCanvas, 'auto', 0, 0);
 
     return {
       id: `pg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       originalCanvas: canvas,
       rotation: 0,
-      corners: defaultCorners(),
+      corners,
+      autoCrop,
+      detectedCorners,
       filter: 'auto',
       brightness: 0,
       contrast: 0,
       processedDataUrl: processedCanvas.toDataURL('image/jpeg', 0.88),
-      width: canvas.width,
-      height: canvas.height
+      width: processedCanvas.width,
+      height: processedCanvas.height
     };
   }
 
@@ -433,7 +503,11 @@
 
       const filterTag = document.createElement('span');
       filterTag.className = 'page-filter-tag';
-      const croppedNote = isFullCrop(page.corners) ? '' : ' • Di-crop';
+      const croppedNote = page.autoCrop
+        ? ' • Crop Otomatis'
+        : isFullCrop(page.corners)
+          ? ''
+          : ' • Di-crop';
       const rotNote = page.rotation ? ` • ${page.rotation}°` : '';
       filterTag.textContent = `${FILTER_LABELS[page.filter] || 'Asli'}${croppedNote}${rotNote}`;
 
@@ -506,7 +580,15 @@
 
     state.editor.pageId = page.id;
     state.editor.rotation = page.rotation;
-    state.editor.corners = cloneCorners(page.corners);
+    if (
+      isFullCrop(page.corners) &&
+      Array.isArray(page.detectedCorners) &&
+      page.detectedCorners.length === 4
+    ) {
+      state.editor.corners = rotateCornersClockwise(page.detectedCorners, page.rotation);
+    } else {
+      state.editor.corners = cloneCorners(page.corners);
+    }
     state.editor.filter = page.filter;
     state.editor.brightness = page.brightness;
     state.editor.contrast = page.contrast;
@@ -735,8 +817,16 @@
 
         applyImageAdjustments(resultCanvas, ed.filter, ed.brightness, ed.contrast);
 
+        const keepAutoCrop =
+          Boolean(page.autoCrop) &&
+          !isFullCrop(ed.corners) &&
+          page.rotation === ed.rotation &&
+          cornersAlmostEqual(page.corners, ed.corners);
+
         page.rotation = ed.rotation;
         page.corners = cloneCorners(ed.corners);
+        page.autoCrop = keepAutoCrop;
+        page.detectedCorners = null;
         page.filter = ed.filter;
         page.brightness = ed.brightness;
         page.contrast = ed.contrast;
@@ -813,6 +903,619 @@
       area2 += p0.x * p1.y - p1.x * p0.y;
     }
     return Math.abs(area2) * 0.5 > 0.02;
+  }
+
+  function cornersAlmostEqual(a, b, eps = 0.003) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== 4 || b.length !== 4) return false;
+    for (let i = 0; i < 4; i++) {
+      if (Math.abs(a[i].x - b[i].x) > eps || Math.abs(a[i].y - b[i].y) > eps) return false;
+    }
+    return true;
+  }
+
+  function rotateCornersClockwise(corners, rotationDeg) {
+    const steps = ((((rotationDeg || 0) % 360) + 360) % 360) / 90;
+    let pts = cloneCorners(corners);
+    for (let s = 0; s < steps; s++) {
+      const rotated = pts.map((p) => ({ x: 1 - p.y, y: p.x }));
+      pts = [rotated[3], rotated[0], rotated[1], rotated[2]];
+    }
+    return pts;
+  }
+
+  /* =========================================================================
+   * Deteksi Tepi Dokumen Otomatis (Pure Canvas 2D: Downscale, Blur, Sobel,
+   * Komponen Terhubung, Convex Hull -> Quad, & Confidence Gate)
+   * ========================================================================= */
+  function quadArea(pts) {
+    let area2 = 0;
+    for (let i = 0; i < 4; i++) {
+      const p0 = pts[i];
+      const p1 = pts[(i + 1) % 4];
+      area2 += p0.x * p1.y - p1.x * p0.y;
+    }
+    return Math.abs(area2) * 0.5;
+  }
+
+  function orderQuadCorners(pts) {
+    if (!pts || pts.length !== 4) return null;
+    const sortedSum = [...pts].sort((a, b) => a.x + a.y - (b.x + b.y));
+    const tl = sortedSum[0];
+    const br = sortedSum[3];
+    const rem = [sortedSum[1], sortedSum[2]];
+    rem.sort((a, b) => a.y - a.x - (b.y - b.x));
+    const tr = rem[0];
+    const bl = rem[1];
+    const ordered = [tl, tr, br, bl];
+    let signed2 = 0;
+    for (let i = 0; i < 4; i++) {
+      const p0 = ordered[i];
+      const p1 = ordered[(i + 1) % 4];
+      signed2 += p0.x * p1.y - p1.x * p0.y;
+    }
+    if (signed2 < 0) return [tl, bl, br, tr];
+    return ordered;
+  }
+
+  function convexHull(points) {
+    if (points.length <= 3) return points.slice();
+    const pts = points.slice().sort((a, b) => (a.x === b.x ? a.y - b.y : a.x - b.x));
+    const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const lower = [];
+    for (const p of pts) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+        lower.pop();
+      }
+      lower.push(p);
+    }
+    const upper = [];
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+        upper.pop();
+      }
+      upper.push(p);
+    }
+    lower.pop();
+    upper.pop();
+    return lower.concat(upper);
+  }
+
+  function simplifyHullToQuad(hull) {
+    if (hull.length < 4) return null;
+    const pts = hull.slice();
+    while (pts.length > 4) {
+      let minArea = Infinity;
+      let minIdx = -1;
+      const n = pts.length;
+      for (let i = 0; i < n; i++) {
+        const prev = pts[(i - 1 + n) % n];
+        const curr = pts[i];
+        const next = pts[(i + 1) % n];
+        const area = Math.abs(
+          (curr.x - prev.x) * (next.y - prev.y) - (curr.y - prev.y) * (next.x - prev.x)
+        );
+        if (area < minArea) {
+          minArea = area;
+          minIdx = i;
+        }
+      }
+      if (minIdx === -1) break;
+      pts.splice(minIdx, 1);
+    }
+    return pts.length === 4 ? pts : null;
+  }
+
+  function gaussianBlur3x3(gray, w, h) {
+    const tmp = new Float32Array(w * h);
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const xm1 = x > 0 ? x - 1 : 0;
+        const xp1 = x + 1 < w ? x + 1 : w - 1;
+        tmp[row + x] = (gray[row + xm1] + 2 * gray[row + x] + gray[row + xp1]) * 0.25;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      const ym1 = (y > 0 ? y - 1 : 0) * w;
+      const y0 = y * w;
+      const yp1 = (y + 1 < h ? y + 1 : h - 1) * w;
+      for (let x = 0; x < w; x++) {
+        out[y0 + x] = (tmp[ym1 + x] + 2 * tmp[y0 + x] + tmp[yp1 + x]) * 0.25;
+      }
+    }
+    return out;
+  }
+
+  function computeOtsuThreshold(gray) {
+    const hist = new Uint32Array(256);
+    const total = gray.length;
+    for (let i = 0; i < total; i++) {
+      const v = gray[i] < 0 ? 0 : gray[i] > 255 ? 255 : gray[i] | 0;
+      hist[v]++;
+    }
+    let sum = 0;
+    for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let sumB = 0;
+    let wB = 0;
+    let maxVar = -1;
+    let bestT = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (wB === 0) continue;
+      const wF = total - wB;
+      if (wF === 0) break;
+      sumB += t * hist[t];
+      const mB = sumB / wB;
+      const mF = (sum - sumB) / wF;
+      const between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > maxVar) {
+        maxVar = between;
+        bestT = t;
+      }
+    }
+    return bestT;
+  }
+
+  function dilate3x3(mask, w, h) {
+    const out = new Uint8Array(w * h);
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        if (
+          mask[row + x] ||
+          mask[row + x - 1] ||
+          mask[row + x + 1] ||
+          mask[row - w + x] ||
+          mask[row + w + x] ||
+          mask[row - w + x - 1] ||
+          mask[row - w + x + 1] ||
+          mask[row + w + x - 1] ||
+          mask[row + w + x + 1]
+        ) {
+          out[row + x] = 1;
+        }
+      }
+    }
+    return out;
+  }
+
+  function extractQuadsFromBinaryMask(mask, w, h, maxComponents = 3) {
+    const visited = new Uint8Array(w * h);
+    const stack = new Int32Array(w * h);
+    const comps = [];
+    const minXRow = new Int32Array(h);
+    const maxXRow = new Int32Array(h);
+
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const start = y * w + x;
+        if (!mask[start] || visited[start]) continue;
+
+        let top = 0;
+        stack[top++] = start;
+        visited[start] = 1;
+
+        let count = 0;
+        let minX = x;
+        let maxX = x;
+        let minY = y;
+        let maxY = y;
+        const touchedRows = [];
+
+        while (top > 0) {
+          const idx = stack[--top];
+          const cy = (idx / w) | 0;
+          const cx = idx - cy * w;
+          count++;
+          if (cx < minX) minX = cx;
+          if (cx > maxX) maxX = cx;
+          if (cy < minY) minY = cy;
+          if (cy > maxY) maxY = cy;
+
+          if (minXRow[cy] === 0 && maxXRow[cy] === 0) {
+            minXRow[cy] = cx + 1;
+            maxXRow[cy] = cx + 1;
+            touchedRows.push(cy);
+          } else {
+            if (cx + 1 < minXRow[cy]) minXRow[cy] = cx + 1;
+            if (cx + 1 > maxXRow[cy]) maxXRow[cy] = cx + 1;
+          }
+
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = cy + dy;
+            if (ny <= 0 || ny >= h - 1) continue;
+            const nRow = ny * w;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = cx + dx;
+              if (nx <= 0 || nx >= w - 1) continue;
+              const nIdx = nRow + nx;
+              if (mask[nIdx] && !visited[nIdx]) {
+                visited[nIdx] = 1;
+                stack[top++] = nIdx;
+              }
+            }
+          }
+        }
+
+        const bboxArea = (maxX - minX + 1) * (maxY - minY + 1);
+        if (count >= 40 && bboxArea >= w * h * 0.12) {
+          const pts = [];
+          for (let i = 0; i < touchedRows.length; i++) {
+            const ry = touchedRows[i];
+            const lx = minXRow[ry] - 1;
+            const rx = maxXRow[ry] - 1;
+            pts.push({ x: lx, y: ry });
+            if (rx !== lx) pts.push({ x: rx, y: ry });
+          }
+          comps.push({ bboxArea, count, pts });
+        }
+
+        for (let i = 0; i < touchedRows.length; i++) {
+          const ry = touchedRows[i];
+          minXRow[ry] = 0;
+          maxXRow[ry] = 0;
+        }
+      }
+    }
+
+    comps.sort((a, b) => b.bboxArea - a.bboxArea);
+    const quads = [];
+    for (let i = 0; i < Math.min(maxComponents, comps.length); i++) {
+      const hull = convexHull(comps[i].pts);
+      const quad = simplifyHullToQuad(hull);
+      if (quad) {
+        const ordered = orderQuadCorners(quad);
+        if (ordered) quads.push(ordered);
+      }
+    }
+    return quads;
+  }
+
+  /**
+   * Memperluas quad tabel/formulir miring dominan mengikuti perspektifnya sendiri
+   * agar judul/header di atas dan margin tipis di sekeliling ikut tercakup rapi.
+   */
+  function expandTiltedFormQuad(normQuad, mag, w, h, edgeThresh) {
+    const [tl, tr, br, bl] = normQuad;
+    function lerpQuad(u, v) {
+      const tx = tl.x + (tr.x - tl.x) * u;
+      const ty = tl.y + (tr.y - tl.y) * u;
+      const bx = bl.x + (br.x - bl.x) * u;
+      const by = bl.y + (br.y - bl.y) * u;
+      return { x: tx + (bx - tx) * v, y: ty + (by - ty) * v };
+    }
+
+    let topPad = 0.035;
+    for (let step = 1; step <= 18; step++) {
+      const v = -step * 0.01;
+      let hits = 0;
+      for (let s = 1; s <= 24; s++) {
+        const pt = lerpQuad(s / 25, v);
+        const px = Math.round(pt.x * (w - 1));
+        const py = Math.round(pt.y * (h - 1));
+        if (px >= 2 && px < w - 2 && py >= 2 && py < h - 2 && mag[py * w + px] >= edgeThresh) {
+          hits++;
+        }
+      }
+      if (hits >= 2) topPad = Math.max(topPad, step * 0.01 + 0.025);
+    }
+    topPad = Math.min(topPad, 0.16);
+
+    let leftPad = 0.025;
+    for (let step = 1; step <= 6; step++) {
+      const u = -step * 0.008;
+      let hits = 0;
+      for (let s = 1; s <= 20; s++) {
+        const pt = lerpQuad(u, s / 21);
+        const px = Math.round(pt.x * (w - 1));
+        const py = Math.round(pt.y * (h - 1));
+        if (px >= 2 && px < w - 2 && py >= 2 && py < h - 2 && mag[py * w + px] >= edgeThresh) {
+          hits++;
+        }
+      }
+      if (hits >= 1) leftPad = Math.max(leftPad, step * 0.008 + 0.015);
+    }
+    leftPad = Math.min(leftPad, 0.055);
+
+    const rightPad = 0.025;
+    const bottomPad = 0.045;
+
+    const expanded = [
+      lerpQuad(-leftPad, -topPad),
+      lerpQuad(1 + rightPad, -topPad),
+      lerpQuad(1 + rightPad, 1 + bottomPad),
+      lerpQuad(-leftPad, 1 + bottomPad)
+    ].map((p) => ({ x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) }));
+
+    return isConvexQuad(expanded) ? expanded : normQuad;
+  }
+
+  /**
+   * Mendeteksi 4 sudut dokumen dari canvas secara ringan (downscale ~360px).
+   * Mengembalikan { confident: boolean, corners: [{x,y}..4] | null } dalam koordinat normalisasi [0..1].
+   */
+  function detectDocumentQuad(srcCanvas) {
+    try {
+      const scale = Math.min(1, MAX_DETECT_EDGE / Math.max(srcCanvas.width, srcCanvas.height));
+      const w = Math.max(32, Math.round(srcCanvas.width * scale));
+      const h = Math.max(32, Math.round(srcCanvas.height * scale));
+
+      const small = document.createElement('canvas');
+      small.width = w;
+      small.height = h;
+      const sctx = small.getContext('2d');
+      sctx.drawImage(srcCanvas, 0, 0, w, h);
+      const rgba = sctx.getImageData(0, 0, w, h).data;
+
+      const gray = new Float32Array(w * h);
+      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+        gray[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+      }
+
+      const blurred = gaussianBlur3x3(gray, w, h);
+
+      // Gradien Sobel 3x3
+      const mag = new Float32Array(w * h);
+      let sumMag = 0;
+      const magHist = new Uint32Array(256);
+      for (let y = 1; y < h - 1; y++) {
+        const row = y * w;
+        for (let x = 1; x < w - 1; x++) {
+          const tl = blurred[row - w + x - 1];
+          const tc = blurred[row - w + x];
+          const tr = blurred[row - w + x + 1];
+          const ml = blurred[row + x - 1];
+          const mr = blurred[row + x + 1];
+          const bl = blurred[row + w + x - 1];
+          const bc = blurred[row + w + x];
+          const br = blurred[row + w + x + 1];
+          const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
+          const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
+          const m = Math.hypot(gx, gy) * 0.25;
+          mag[row + x] = m;
+          sumMag += m;
+          magHist[m >= 255 ? 255 : m | 0]++;
+        }
+      }
+
+      const innerCount = Math.max(1, (w - 2) * (h - 2));
+      const meanMag = sumMag / innerCount;
+
+      function percentileThresh(topFraction) {
+        const target = Math.floor(innerCount * topFraction);
+        let acc = 0;
+        for (let b = 255; b >= 0; b--) {
+          acc += magHist[b];
+          if (acc >= target) return b;
+        }
+        return 18;
+      }
+
+      const candidates = [];
+
+      // Strategi A: Peta tepi Sobel pada 3 ambang adaptif + dilasi 3x3
+      const edgeThresholds = [
+        Math.max(14, percentileThresh(0.08), meanMag * 1.8),
+        Math.max(10, percentileThresh(0.15), meanMag * 1.3),
+        Math.max(5, percentileThresh(0.28), meanMag * 0.8)
+      ];
+      for (const th of edgeThresholds) {
+        const mask = new Uint8Array(w * h);
+        for (let y = 2; y < h - 2; y++) {
+          const row = y * w;
+          for (let x = 2; x < w - 2; x++) {
+            if (mag[row + x] >= th) mask[row + x] = 1;
+          }
+        }
+        const dilated = dilate3x3(mask, w, h);
+        candidates.push(...extractQuadsFromBinaryMask(dilated, w, h, 3));
+      }
+
+      // Strategi B: Masker area terang Otsu (dokumen terang di atas meja/latar lebih gelap)
+      const otsuT = computeOtsuThreshold(blurred);
+      const brightMask = new Uint8Array(w * h);
+      let borderBright = 0;
+      let borderTotal = 0;
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          const isBright = blurred[row + x] >= otsuT ? 1 : 0;
+          if (x === 0 || x === w - 1 || y === 0 || y === h - 1) {
+            borderTotal++;
+            if (isBright) borderBright++;
+          } else {
+            brightMask[row + x] = isBright;
+          }
+        }
+      }
+      if (borderBright / Math.max(1, borderTotal) < 0.7) {
+        candidates.push(...extractQuadsFromBinaryMask(brightMask, w, h, 2));
+      }
+
+      // Evaluasi kandidat dengan Confidence Gate
+      const minEdgeLen = Math.min(w, h) * 0.18;
+      const edgeSupportThresh = Math.max(10, meanMag * 1.35);
+
+      let bestConfident = null;
+      let bestTiltedForm = null;
+      let bestFallback = null;
+
+      for (const pxQuad of candidates) {
+        const normQuad = pxQuad.map((p) => ({
+          x: clamp(p.x / (w - 1), 0, 1),
+          y: clamp(p.y / (h - 1), 0, 1)
+        }));
+
+        if (!isConvexQuad(normQuad)) continue;
+        const areaRatio = quadArea(normQuad);
+
+        const sides = [];
+        for (let i = 0; i < 4; i++) {
+          const a = pxQuad[i];
+          const b = pxQuad[(i + 1) % 4];
+          sides.push(Math.hypot(b.x - a.x, b.y - a.y));
+        }
+        const minSide = Math.min(...sides);
+        const oppRatio1 = Math.min(sides[0], sides[2]) / Math.max(1, Math.max(sides[0], sides[2]));
+        const oppRatio2 = Math.min(sides[1], sides[3]) / Math.max(1, Math.max(sides[1], sides[3]));
+
+        let minAngleDeg = 180;
+        let maxAngleDeg = 0;
+        for (let i = 0; i < 4; i++) {
+          const prev = pxQuad[(i + 3) % 4];
+          const curr = pxQuad[i];
+          const next = pxQuad[(i + 1) % 4];
+          const v1x = prev.x - curr.x;
+          const v1y = prev.y - curr.y;
+          const v2x = next.x - curr.x;
+          const v2y = next.y - curr.y;
+          const dot = v1x * v2x + v1y * v2y;
+          const den = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y) || 1;
+          const deg = Math.acos(clamp(dot / den, -1, 1)) * (180 / Math.PI);
+          if (deg < minAngleDeg) minAngleDeg = deg;
+          if (deg > maxAngleDeg) maxAngleDeg = deg;
+        }
+
+        // Cek dukungan gradien tepi & kontras dalam-vs-luar di keempat sisi quad
+        const cx = (pxQuad[0].x + pxQuad[1].x + pxQuad[2].x + pxQuad[3].x) * 0.25;
+        const cy = (pxQuad[0].y + pxQuad[1].y + pxQuad[2].y + pxQuad[3].y) * 0.25;
+        const samplesPerSide = 20;
+        let strongSides = 0;
+        let totalSupport = 0;
+        let totalContrast = 0;
+        let contrastSamples = 0;
+
+        for (let i = 0; i < 4; i++) {
+          const a = pxQuad[i];
+          const b = pxQuad[(i + 1) % 4];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len = Math.hypot(dx, dy) || 1;
+          let nx = -dy / len;
+          let ny = dx / len;
+          const mx = (a.x + b.x) * 0.5;
+          const my = (a.y + b.y) * 0.5;
+          if ((cx - mx) * nx + (cy - my) * ny < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+
+          let sideHits = 0;
+          for (let s = 1; s <= samplesPerSide; s++) {
+            const t = 0.08 + (0.84 * s) / (samplesPerSide + 1);
+            const sx = a.x + dx * t;
+            const sy = a.y + dy * t;
+            let maxLocal = 0;
+            for (let k = -2; k <= 2; k++) {
+              const px = Math.round(sx + nx * k);
+              const py = Math.round(sy + ny * k);
+              if (px >= 1 && px < w - 1 && py >= 1 && py < h - 1) {
+                const m = mag[py * w + px];
+                if (m > maxLocal) maxLocal = m;
+              }
+            }
+            if (maxLocal >= edgeSupportThresh) sideHits++;
+
+            const ix = Math.round(sx + nx * 6);
+            const iy = Math.round(sy + ny * 6);
+            const ox = Math.round(sx - nx * 6);
+            const oy = Math.round(sy - ny * 6);
+            if (ix >= 0 && ix < w && iy >= 0 && iy < h && ox >= 0 && ox < w && oy >= 0 && oy < h) {
+              totalContrast += Math.abs(blurred[iy * w + ix] - blurred[oy * w + ox]);
+              contrastSamples++;
+            }
+          }
+          const sideRatio = sideHits / samplesPerSide;
+          totalSupport += sideRatio;
+          if (sideRatio >= 0.45) strongSides++;
+        }
+
+        const avgSupport = totalSupport / 4;
+        const avgContrast = contrastSamples ? totalContrast / contrastSamples : 0;
+        const score =
+          avgSupport * 0.5 +
+          Math.min(1, avgContrast / 60) * 0.3 +
+          Math.min(1, areaRatio / 0.8) * 0.2;
+
+        // Kandidat fallback (disimpan untuk posisi awal crop manual di editor)
+        if (
+          areaRatio >= 0.08 &&
+          areaRatio <= 0.98 &&
+          minAngleDeg >= 35 &&
+          maxAngleDeg <= 145 &&
+          avgSupport >= 0.35 &&
+          avgContrast >= 12
+        ) {
+          if (!bestFallback || score > bestFallback.score) {
+            bestFallback = { corners: normQuad, score };
+          }
+        }
+
+        // Pass 1: Confidence gate kertas di atas latar kontras
+        const isConfident =
+          areaRatio >= 0.25 &&
+          areaRatio <= 0.98 &&
+          minSide >= minEdgeLen &&
+          oppRatio1 >= 0.38 &&
+          oppRatio2 >= 0.38 &&
+          minAngleDeg >= 50 &&
+          maxAngleDeg <= 130 &&
+          strongSides >= 3 &&
+          avgSupport >= 0.55 &&
+          avgContrast >= 18;
+
+        if (isConfident) {
+          if (!bestConfident || score > bestConfident.score) {
+            bestConfident = { corners: normQuad, score };
+          }
+        }
+
+        // Pass 2: Formulir/tabel dominan hampir penuh frame & miring (kontras tepi kertas rendah)
+        const maxSkew = Math.max(
+          Math.abs(normQuad[0].x - normQuad[3].x),
+          Math.abs(normQuad[1].x - normQuad[2].x),
+          Math.abs(normQuad[0].y - normQuad[1].y),
+          Math.abs(normQuad[3].y - normQuad[2].y)
+        );
+        const isDominantTiltedForm =
+          areaRatio >= 0.55 &&
+          areaRatio <= 0.96 &&
+          minSide >= minEdgeLen &&
+          oppRatio1 >= 0.55 &&
+          oppRatio2 >= 0.55 &&
+          minAngleDeg >= 65 &&
+          maxAngleDeg <= 115 &&
+          strongSides >= 3 &&
+          avgSupport >= 0.55 &&
+          maxSkew >= 0.018;
+
+        if (isDominantTiltedForm) {
+          const expanded = expandTiltedFormQuad(normQuad, mag, w, h, edgeSupportThresh);
+          const expArea = quadArea(expanded);
+          if (expArea >= 0.55 && expArea <= 0.98) {
+            if (!bestTiltedForm || score > bestTiltedForm.score) {
+              bestTiltedForm = { corners: expanded, score };
+            }
+          }
+        }
+      }
+
+      if (bestConfident) {
+        return { confident: true, corners: bestConfident.corners };
+      }
+      if (bestTiltedForm) {
+        return { confident: true, corners: bestTiltedForm.corners };
+      }
+      if (bestFallback) {
+        return { confident: false, corners: bestFallback.corners };
+      }
+      return { confident: false, corners: null };
+    } catch {
+      return { confident: false, corners: null };
+    }
   }
 
   /**
@@ -947,11 +1650,164 @@
   }
 
   /**
+   * Normalisasi pencahayaan lokal untuk mode Scan Otomatis:
+   * mengestimasi warna kertas lokal pada grid kecil (~48px) dengan max-filter 5x5 + rata-rata 3x3,
+   * lalu membagi tiap piksel terhadap latar lokal agar bayangan menghilang menjadi putih bersih,
+   * tulisan tetap tajam, dan warna penting (seperti header kuning) tetap terbaca.
+   */
+  function applyAutoScanIllumination(canvas, brightness, contrast) {
+    const w = canvas.width;
+    const h = canvas.height;
+    const ctx = canvas.getContext('2d');
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+
+    const bgScale = Math.min(1, 48 / Math.max(w, h));
+    const bw = Math.max(8, Math.round(w * bgScale));
+    const bh = Math.max(8, Math.round(h * bgScale));
+    const bgCanvas = document.createElement('canvas');
+    bgCanvas.width = bw;
+    bgCanvas.height = bh;
+    const bgCtx = bgCanvas.getContext('2d');
+    bgCtx.drawImage(canvas, 0, 0, bw, bh);
+    const bgRaw = bgCtx.getImageData(0, 0, bw, bh).data;
+
+    const maxR = new Float32Array(bw * bh);
+    const maxG = new Float32Array(bw * bh);
+    const maxB = new Float32Array(bw * bh);
+    const rad = 2;
+    for (let y = 0; y < bh; y++) {
+      const y0 = Math.max(0, y - rad);
+      const y1 = Math.min(bh - 1, y + rad);
+      for (let x = 0; x < bw; x++) {
+        const x0 = Math.max(0, x - rad);
+        const x1 = Math.min(bw - 1, x + rad);
+        let mr = 0;
+        let mg = 0;
+        let mb = 0;
+        for (let yy = y0; yy <= y1; yy++) {
+          for (let xx = x0; xx <= x1; xx++) {
+            const p = (yy * bw + xx) * 4;
+            if (bgRaw[p] > mr) mr = bgRaw[p];
+            if (bgRaw[p + 1] > mg) mg = bgRaw[p + 1];
+            if (bgRaw[p + 2] > mb) mb = bgRaw[p + 2];
+          }
+        }
+        const idx = y * bw + x;
+        maxR[idx] = Math.max(60, mr);
+        maxG[idx] = Math.max(60, mg);
+        maxB[idx] = Math.max(60, mb);
+      }
+    }
+
+    const bgR = new Float32Array(bw * bh);
+    const bgG = new Float32Array(bw * bh);
+    const bgB = new Float32Array(bw * bh);
+    for (let y = 0; y < bh; y++) {
+      for (let x = 0; x < bw; x++) {
+        let sr = 0;
+        let sg = 0;
+        let sb = 0;
+        let cnt = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= bh) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= bw) continue;
+            const idx = yy * bw + xx;
+            sr += maxR[idx];
+            sg += maxG[idx];
+            sb += maxB[idx];
+            cnt++;
+          }
+        }
+        const idx = y * bw + x;
+        bgR[idx] = sr / cnt;
+        bgG[idx] = sg / cnt;
+        bgB[idx] = sb / cnt;
+      }
+    }
+
+    const scaleX = (bw - 1) / Math.max(1, w - 1);
+    const scaleY = (bh - 1) / Math.max(1, h - 1);
+    const userBright = brightness * 2.2;
+    const cVal = clamp(contrast, -90, 95) * 2.55;
+    const cFactor = (259 * (cVal + 255)) / (255 * (259 - cVal));
+    const hasUserAdj = brightness !== 0 || contrast !== 0;
+
+    for (let y = 0; y < h; y++) {
+      const gy = y * scaleY;
+      const gy0 = Math.floor(gy);
+      const gy1 = gy0 + 1 < bh ? gy0 + 1 : bh - 1;
+      const fy = gy - gy0;
+      const rowOff = y * w * 4;
+      const r0 = gy0 * bw;
+      const r1 = gy1 * bw;
+
+      for (let x = 0; x < w; x++) {
+        const gx = x * scaleX;
+        const gx0 = Math.floor(gx);
+        const gx1 = gx0 + 1 < bw ? gx0 + 1 : bw - 1;
+        const fx = gx - gx0;
+
+        const i00 = r0 + gx0;
+        const i10 = r0 + gx1;
+        const i01 = r1 + gx0;
+        const i11 = r1 + gx1;
+        const w00 = (1 - fx) * (1 - fy);
+        const w10 = fx * (1 - fy);
+        const w01 = (1 - fx) * fy;
+        const w11 = fx * fy;
+
+        const lr = bgR[i00] * w00 + bgR[i10] * w10 + bgR[i01] * w01 + bgR[i11] * w11;
+        const lg = bgG[i00] * w00 + bgG[i10] * w10 + bgG[i01] * w01 + bgG[i11] * w11;
+        const lb = bgB[i00] * w00 + bgB[i10] * w10 + bgB[i01] * w01 + bgB[i11] * w11;
+
+        const p = rowOff + x * 4;
+        let r = (d[p] / lr) * 255;
+        let g = (d[p + 1] / lg) * 255;
+        let b = (d[p + 2] / lb) * 255;
+
+        // Tarik white-point (228 -> 255) & black-point (22 -> 0) agar latar putih bersih
+        r = clamp(((r - 22) / (228 - 22)) * 255, 0, 255);
+        g = clamp(((g - 22) / (228 - 22)) * 255, 0, 255);
+        b = clamp(((b - 22) / (228 - 22)) * 255, 0, 255);
+
+        // Pertegas tinta/garis gelap tanpa memudarkan warna terang seperti header kuning
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum < 210) {
+          const darkFactor = 0.88 + 0.12 * (lum / 210);
+          r *= darkFactor;
+          g *= darkFactor;
+          b *= darkFactor;
+        }
+
+        if (hasUserAdj) {
+          r = cFactor * (r + userBright - 128) + 128;
+          g = cFactor * (g + userBright - 128) + 128;
+          b = cFactor * (b + userBright - 128) + 128;
+        }
+
+        d[p] = clamp(r, 0, 255);
+        d[p + 1] = clamp(g, 0, 255);
+        d[p + 2] = clamp(b, 0, 255);
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  /**
    * Terapkan filter warna (Scan Otomatis / Asli / Grayscale / Hitam-Putih / Kontras Tinggi)
    * serta slider kecerahan & kontras langsung pada piksel canvas.
    */
   function applyImageAdjustments(canvas, filter, brightness, contrast) {
     if (filter === 'original' && brightness === 0 && contrast === 0) return;
+    if (filter === 'auto') {
+      applyAutoScanIllumination(canvas, brightness, contrast);
+      return;
+    }
 
     const ctx = canvas.getContext('2d');
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -1156,6 +2012,10 @@
       processedBlob,
       rotation: page.rotation,
       corners: cloneCorners(page.corners),
+      autoCrop: Boolean(page.autoCrop),
+      detectedCorners: Array.isArray(page.detectedCorners) && page.detectedCorners.length === 4
+        ? cloneCorners(page.detectedCorners)
+        : null,
       filter: page.filter,
       brightness: page.brightness,
       contrast: page.contrast,
@@ -1223,7 +2083,7 @@
     }
   }
 
-  async function saveFilenameToStorage(filename) {
+  async function saveSessionMetaToStorage() {
     const db = await openDatabase();
     if (!db) return;
     try {
@@ -1231,7 +2091,8 @@
         const tx = db.transaction([STORE_META], 'readwrite');
         tx.objectStore(STORE_META).put({
           key: META_SESSION_KEY,
-          filename: String(filename || '')
+          filename: String(els.pdfFilename.value || ''),
+          compressionPreset: state.compressionPreset
         });
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
@@ -1282,6 +2143,10 @@
       if (savedMeta && typeof savedMeta.filename === 'string' && savedMeta.filename.trim() !== '') {
         els.pdfFilename.value = savedMeta.filename;
       }
+      if (savedMeta && savedMeta.compressionPreset && PDF_COMPRESSION_PRESETS[savedMeta.compressionPreset]) {
+        state.compressionPreset = savedMeta.compressionPreset;
+        syncCompressionUI();
+      }
 
       if (savedPages.length === 0) return;
 
@@ -1307,6 +2172,10 @@
             corners: Array.isArray(rec.corners) && rec.corners.length === 4
               ? cloneCorners(rec.corners)
               : defaultCorners(),
+            autoCrop: Boolean(rec.autoCrop),
+            detectedCorners: Array.isArray(rec.detectedCorners) && rec.detectedCorners.length === 4
+              ? cloneCorners(rec.detectedCorners)
+              : null,
             filter: rec.filter || 'original',
             brightness: Number(rec.brightness) || 0,
             contrast: Number(rec.contrast) || 0,
@@ -1351,7 +2220,51 @@
     return cleaned || getDefaultFilename();
   }
 
-  function handleExportPdf() {
+  function renderPageForPdfExport(dataUrl, maxEdge, quality) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        if (!srcW || !srcH) {
+          reject(new Error('Dimensi gambar halaman tidak valid'));
+          return;
+        }
+        const scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
+        const outW = Math.max(1, Math.round(srcW * scale));
+        const outH = Math.max(1, Math.round(srcH * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(img, 0, 0, outW, outH);
+
+        resolve({
+          dataUrl: canvas.toDataURL('image/jpeg', quality),
+          width: outW,
+          height: outH
+        });
+      };
+      img.onerror = () => reject(new Error('Gagal memuat gambar halaman untuk export PDF'));
+      img.src = dataUrl;
+    });
+  }
+
+  function downloadBlob(blob, filename) {
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+  }
+
+  async function handleExportPdf() {
     if (state.pages.length === 0) {
       showBanner('Tambahkan minimal 1 halaman sebelum mengunduh PDF.', 'error');
       return;
@@ -1366,61 +2279,84 @@
       return;
     }
 
+    const preset =
+      PDF_COMPRESSION_PRESETS[state.compressionPreset] ||
+      PDF_COMPRESSION_PRESETS[DEFAULT_COMPRESSION_PRESET];
+
     const baseName = sanitizeFilename(els.pdfFilename.value);
     const finalName = `${baseName}.pdf`;
     els.pdfFilename.value = baseName;
-    saveFilenameToStorage(baseName);
+    saveSessionMetaToStorage();
 
     setLoading(true, `Membuat PDF (${state.pages.length} halaman)...`);
     els.btnExportPdf.disabled = true;
 
-    setTimeout(() => {
-      try {
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({
-          orientation: 'portrait',
-          unit: 'mm',
-          format: 'a4',
-          compress: true
-        });
+    try {
+      await nextFrame();
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+        compress: true
+      });
 
-        const pageW = doc.internal.pageSize.getWidth();  // 210 mm
-        const pageH = doc.internal.pageSize.getHeight(); // 297 mm
-        const margin = 8;
-        const maxW = pageW - margin * 2;
-        const maxH = pageH - margin * 2;
+      const pageW = doc.internal.pageSize.getWidth();  // 210 mm
+      const pageH = doc.internal.pageSize.getHeight(); // 297 mm
+      const margin = 8;
+      const maxW = pageW - margin * 2;
+      const maxH = pageH - margin * 2;
 
-        state.pages.forEach((page, idx) => {
-          if (idx > 0) doc.addPage();
-
-          const imgRatio = page.width / page.height;
-          let drawW = maxW;
-          let drawH = drawW / imgRatio;
-
-          if (drawH > maxH) {
-            drawH = maxH;
-            drawW = drawH * imgRatio;
-          }
-
-          const x = (pageW - drawW) / 2;
-          const y = (pageH - drawH) / 2;
-          doc.addImage(page.processedDataUrl, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
-        });
-
-        doc.save(finalName);
-        showBanner(`PDF berhasil dibuat dan diunduh: ${finalName}`, 'success', 5000);
-      } catch (err) {
-        console.error('Export PDF gagal:', err);
-        showBanner(
-          'Gagal membuat file PDF. Coba kurangi jumlah halaman atau muat ulang aplikasi.',
-          'error',
-          6500
+      for (let idx = 0; idx < state.pages.length; idx++) {
+        setLoading(
+          true,
+          `Mengompresi & menyusun PDF (${idx + 1}/${state.pages.length})...`
         );
-      } finally {
-        setLoading(false);
-        els.btnExportPdf.disabled = state.pages.length === 0;
+        await nextFrame();
+
+        const page = state.pages[idx];
+        const rendered = await renderPageForPdfExport(
+          page.processedDataUrl,
+          preset.maxEdge,
+          preset.quality
+        );
+
+        if (idx > 0) doc.addPage();
+
+        const imgRatio = rendered.width / rendered.height;
+        let drawW = maxW;
+        let drawH = drawW / imgRatio;
+
+        if (drawH > maxH) {
+          drawH = maxH;
+          drawW = drawH * imgRatio;
+        }
+
+        const x = (pageW - drawW) / 2;
+        const y = (pageH - drawH) / 2;
+        doc.addImage(rendered.dataUrl, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
       }
-    }, 40);
+
+      const pdfBlob = doc.output('blob');
+      const sizeLabel = formatFileSize(pdfBlob.size);
+      downloadBlob(pdfBlob, finalName);
+
+      showBanner(
+        `PDF berhasil dibuat dan diunduh: ${finalName} (${sizeLabel})`,
+        'success',
+        6000
+      );
+    } catch (err) {
+      console.error('Export PDF gagal:', err);
+      showBanner(
+        'Gagal membuat file PDF. Coba kurangi jumlah halaman atau muat ulang aplikasi.',
+        'error',
+        6500
+      );
+    } finally {
+      setLoading(false);
+      els.btnExportPdf.disabled = state.pages.length === 0;
+    }
   }
 
   init();

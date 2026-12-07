@@ -119,30 +119,47 @@
     <!-- Panel Export PDF (Sticky Bawah) -->
     <footer class="export-bar">
       <div class="export-inner">
-        <div class="filename-group">
-          <label for="pdfFilename" class="filename-label">Nama File PDF</label>
-          <div class="filename-input-wrap">
-            <input
-              type="text"
-              id="pdfFilename"
-              class="filename-input"
-              placeholder="Laporan-YYYY-MM-DD"
-              autocomplete="off"
-              spellcheck="false"
-              maxlength="100"
-            >
-            <span class="filename-ext">.pdf</span>
+        <div class="compression-group">
+          <span class="filename-label" id="compressionLabel">Kualitas &amp; Ukuran PDF</span>
+          <div class="compress-segment" role="radiogroup" aria-labelledby="compressionLabel">
+            <button type="button" class="compress-btn" role="radio" aria-checked="false" data-preset="high">
+              Tinggi
+            </button>
+            <button type="button" class="compress-btn active" role="radio" aria-checked="true" data-preset="medium">
+              Sedang
+            </button>
+            <button type="button" class="compress-btn" role="radio" aria-checked="false" data-preset="low">
+              Hemat
+            </button>
           </div>
         </div>
 
-        <button type="button" id="btnExportPdf" class="btn-export" disabled>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span id="btnExportLabel">Unduh PDF</span>
-        </button>
+        <div class="export-action-row">
+          <div class="filename-group">
+            <label for="pdfFilename" class="filename-label">Nama File PDF</label>
+            <div class="filename-input-wrap">
+              <input
+                type="text"
+                id="pdfFilename"
+                class="filename-input"
+                placeholder="Laporan-YYYY-MM-DD"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="100"
+              >
+              <span class="filename-ext">.pdf</span>
+            </div>
+          </div>
+
+          <button type="button" id="btnExportPdf" class="btn-export" disabled>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span id="btnExportLabel">Unduh PDF</span>
+          </button>
+        </div>
       </div>
     </footer>
   </div>
