@@ -1175,62 +1175,369 @@
   }
 
   /**
-   * Memperluas quad tabel/formulir miring dominan mengikuti perspektifnya sendiri
-   * agar judul/header di atas dan margin tipis di sekeliling ikut tercakup rapi.
+   * Perpotongan garis hampir-horizontal y = hy0 + hSlope * (x - w/2)
+   * dan garis hampir-vertikal x = vx0 + vSlope * (y - h/2).
    */
-  function expandTiltedFormQuad(normQuad, mag, w, h, edgeThresh) {
-    const [tl, tr, br, bl] = normQuad;
+  function intersectHVLines(hLine, vLine, w, h) {
+    const denom = 1 - hLine.slope * vLine.slope;
+    if (Math.abs(denom) < 1e-6) return null;
+    const dy = (hLine.rho - h * 0.5 + hLine.slope * (vLine.rho - w * 0.5)) / denom;
+    return {
+      x: vLine.rho + vLine.slope * dy,
+      y: h * 0.5 + dy
+    };
+  }
+
+  /**
+   * Fit garis linear x = x0 + slope * (y - cyMid) secara robust (2-pass trimmed LS).
+   */
+  function fitTrimmedVerticalLine(pts, cyMid) {
+    function ols(arr) {
+      let sw = 0, sy = 0, sx = 0, syy = 0, syx = 0;
+      for (let i = 0; i < arr.length; i++) {
+        const y = arr[i].y - cyMid;
+        const x = arr[i].x;
+        sw += 1;
+        sy += y;
+        sx += x;
+        syy += y * y;
+        syx += y * x;
+      }
+      const denom = sw * syy - sy * sy;
+      if (Math.abs(denom) < 1e-6) return { rho: sx / Math.max(1, sw), slope: 0 };
+      const slope = (sw * syx - sy * sx) / denom;
+      const rho = (sx - slope * sy) / sw;
+      return { rho, slope };
+    }
+    let fit = ols(pts);
+    const residuals = pts.map((p) => Math.abs(p.x - (fit.rho + fit.slope * (p.y - cyMid))));
+    const sortedRes = residuals.slice().sort((a, b) => a - b);
+    const cutoff = Math.max(4, sortedRes[Math.floor(sortedRes.length * 0.7)] || 4);
+    const inliers = pts.filter((_, i) => residuals[i] <= cutoff);
+    if (inliers.length >= 3) {
+      fit = ols(inliers);
+    }
+    return fit;
+  }
+
+  /**
+   * Strategi C: Deteksi dokumen/formulir berbasis garis lurus terarah
+   * (Directional Sobel NMS + Narrow-Angle Hough + Weighted Least Squares).
+   * Sangat tahan terhadap kertas hampir-penuh-frame, latar seputih kertas,
+   * garis tabel tipis terputus, dan variasi downscale antar perangkat.
+   */
+  function detectLineGridQuad(blurred, absGx, absGy, mag, meanMag, w, h) {
+    if (meanMag < 1.5) return null;
+
+    const thH = Math.max(4.0, meanMag * 0.65);
+    const thV = Math.max(3.5, meanMag * 0.55);
+
+    const hEdge = new Uint8Array(w * h);
+    const vEdge = new Uint8Array(w * h);
+    const hPts = [];
+    const vPts = [];
+
+    for (let y = 2; y < h - 2; y++) {
+      const row = y * w;
+      for (let x = 2; x < w - 2; x++) {
+        const idx = row + x;
+        const gx = absGx[idx];
+        const gy = absGy[idx];
+        if (gy >= thH && gy > 1.8 * gx && gy >= absGy[idx - w] && gy >= absGy[idx + w]) {
+          hEdge[idx] = 1;
+          hPts.push(x, y);
+        }
+        if (gx >= thV && gx > 1.8 * gy && gx >= absGx[idx - 1] && gx >= absGx[idx + 1]) {
+          vEdge[idx] = 1;
+          vPts.push(x, y);
+        }
+      }
+    }
+
+    const innerArea = Math.max(1, (w - 4) * (h - 4));
+    const hCount = hPts.length >> 1;
+    const vCount = vPts.length >> 1;
+    const hDensity = hCount / innerArea;
+    const vDensity = vCount / innerArea;
+    // Tolak noise acak / tekstur terlalu padat
+    if (hCount < 30 || vCount < 30 || hDensity > 0.16 || vDensity > 0.16) return null;
+
+    const numSlopes = 45;
+    const slopes = new Float32Array(numSlopes);
+    for (let i = 0; i < numSlopes; i++) {
+      slopes[i] = -0.22 + (0.44 * i) / (numSlopes - 1);
+    }
+    const cxMid = w * 0.5;
+    const cyMid = h * 0.5;
+
+    function findLines(pts, gradMap, th, density, isHoriz, minVoteFrac, minSpan, minCov) {
+      const dimPerp = isHoriz ? h : w;
+      const dimPar = isHoriz ? w : h;
+      const midPar = isHoriz ? cxMid : cyMid;
+      const rhoPad = Math.floor(dimPerp * 0.25);
+      const nRho = dimPerp + 2 * rhoPad;
+      const acc = new Int32Array(numSlopes * nRho);
+
+      const nPts = pts.length >> 1;
+      for (let si = 0; si < numSlopes; si++) {
+        const sl = slopes[si];
+        const accOff = si * nRho;
+        for (let i = 0; i < nPts; i++) {
+          const px = pts[i * 2];
+          const py = pts[i * 2 + 1];
+          const parOff = (isHoriz ? px : py) - midPar;
+          const perp = isHoriz ? py : px;
+          const rIdx = Math.round(perp - parOff * sl) + rhoPad;
+          if (rIdx >= 0 && rIdx < nRho) {
+            acc[accOff + rIdx]++;
+          }
+        }
+      }
+
+      const bestVal = new Int32Array(nRho);
+      const bestSi = new Int16Array(nRho);
+      for (let r = 0; r < nRho; r++) {
+        let bv = 0;
+        let bs = 0;
+        for (let si = 0; si < numSlopes; si++) {
+          const val = acc[si * nRho + r];
+          if (val > bv) {
+            bv = val;
+            bs = si;
+          }
+        }
+        bestVal[r] = bv;
+        bestSi[r] = bs;
+      }
+
+      const minVotes = Math.max(20, Math.floor(dimPar * minVoteFrac), Math.floor(density * dimPar * 2.8));
+      const lines = [];
+
+      for (let r = 0; r < nRho; r++) {
+        const v = bestVal[r];
+        if (v < minVotes) continue;
+        let isLocalMax = true;
+        const lo = Math.max(0, r - 4);
+        const hi = Math.min(nRho - 1, r + 4);
+        for (let k = lo; k <= hi; k++) {
+          if (bestVal[k] > v) {
+            isLocalMax = false;
+            break;
+          }
+        }
+        if (!isLocalMax) continue;
+
+        const rho0 = r - rhoPad;
+        const sl0 = slopes[bestSi[r]];
+        let sumW = 0, sumP = 0, sumQ = 0, sumPP = 0, sumPQ = 0;
+        let hits = 0;
+        let firstP = -1;
+        let lastP = -1;
+
+        for (let p = 2; p < dimPar - 2; p++) {
+          const qi = Math.round(rho0 + (p - midPar) * sl0);
+          let bestG = 0;
+          let bestQ = -1;
+          for (let dq = -2; dq <= 2; dq++) {
+            const qq = qi + dq;
+            if (qq >= 1 && qq < dimPerp - 1) {
+              const gval = isHoriz ? gradMap[qq * w + p] : gradMap[p * w + qq];
+              if (gval >= th && gval > bestG) {
+                bestG = gval;
+                bestQ = qq;
+              }
+            }
+          }
+          if (bestQ >= 0) {
+            hits++;
+            if (firstP < 0) firstP = p;
+            lastP = p;
+            const dp = p - midPar;
+            sumW += bestG;
+            sumP += bestG * dp;
+            sumQ += bestG * bestQ;
+            sumPP += bestG * dp * dp;
+            sumPQ += bestG * dp * bestQ;
+          }
+        }
+
+        if (firstP < 0) continue;
+        const span = (lastP - firstP) / dimPar;
+        const cov = hits / Math.max(1, lastP - firstP + 1);
+        if (span >= minSpan && cov >= minCov) {
+          const denom = sumW * sumPP - sumP * sumP;
+          let slFit = sl0;
+          let rhoFit = rho0;
+          if (Math.abs(denom) > 1e-6) {
+            slFit = (sumW * sumPQ - sumP * sumQ) / denom;
+            rhoFit = (sumQ - slFit * sumP) / sumW;
+          }
+          if (Math.abs(slFit) <= 0.25) {
+            lines.push({ rho: rhoFit, slope: slFit, span, cov, p0: firstP, p1: lastP });
+          }
+        }
+      }
+      return lines;
+    }
+
+    const hLines = findLines(hPts, absGy, thH, hDensity, true, 0.22, 0.45, 0.50);
+    const vLines = findLines(vPts, absGx, thV, vDensity, false, 0.16, 0.35, 0.45);
+    if (hLines.length < 3 || vLines.length < 2) return null;
+
+    hLines.sort((a, b) => a.rho - b.rho);
+    vLines.sort((a, b) => a.rho - b.rho);
+
+    // Abaikan garis tepi ekstrim bingkai (< 3.5% atau > 96.5%) jika garis tabel interior kuat tersedia
+    let strongH = hLines.filter(
+      (d) => d.span >= 0.60 && d.cov >= 0.55 && d.rho >= 0.035 * h && d.rho <= 0.965 * h
+    );
+    if (strongH.length < 3) {
+      strongH = hLines.filter((d) => d.rho >= 0.035 * h && d.rho <= 0.965 * h);
+    }
+    if (strongH.length < 2) return null;
+
+    const topH = strongH[0];
+    const botH = strongH[strongH.length - 1];
+    if ((botH.rho - topH.rho) / h < 0.35) return null;
+
+    let leftV = vLines[0];
+    let rightV = vLines[vLines.length - 1];
+
+    // Jika garis horizontal memanjang melampaui garis vertikal terluar (tepi kanan/kiri sangat dekat frame),
+    // fit garis batas dari ujung garis-garis horizontal tersebut
+    const hRightPts = strongH.map((hl) => ({
+      x: hl.p1,
+      y: hl.rho + (hl.p1 - cxMid) * hl.slope
+    }));
+    const hLeftPts = strongH.map((hl) => ({
+      x: hl.p0,
+      y: hl.rho + (hl.p0 - cxMid) * hl.slope
+    }));
+
+    const medRight = hRightPts.map((p) => p.x).sort((a, b) => a - b)[hRightPts.length >> 1];
+    const medLeft = hLeftPts.map((p) => p.x).sort((a, b) => a - b)[hLeftPts.length >> 1];
+
+    if (medRight - rightV.rho > w * 0.04 && hRightPts.length >= 4) {
+      const fittedR = fitTrimmedVerticalLine(hRightPts, cyMid);
+      if (Math.abs(fittedR.slope) <= 0.25) rightV = fittedR;
+    }
+    if (leftV.rho - medLeft > w * 0.04 && hLeftPts.length >= 4) {
+      const fittedL = fitTrimmedVerticalLine(hLeftPts, cyMid);
+      if (Math.abs(fittedL.slope) <= 0.25) leftV = fittedL;
+    }
+
+    if ((rightV.rho - leftV.rho) / w < 0.40) return null;
+
+    const tlPx = intersectHVLines(topH, leftV, w, h);
+    const trPx = intersectHVLines(topH, rightV, w, h);
+    const brPx = intersectHVLines(botH, rightV, w, h);
+    const blPx = intersectHVLines(botH, leftV, w, h);
+    if (!tlPx || !trPx || !brPx || !blPx) return null;
+
+    const rawNorm = [tlPx, trPx, brPx, blPx].map((p) => ({
+      x: p.x / (w - 1),
+      y: p.y / (h - 1)
+    }));
+
     function lerpQuad(u, v) {
-      const tx = tl.x + (tr.x - tl.x) * u;
-      const ty = tl.y + (tr.y - tl.y) * u;
-      const bx = bl.x + (br.x - bl.x) * u;
-      const by = bl.y + (br.y - bl.y) * u;
+      const tx = rawNorm[0].x + (rawNorm[1].x - rawNorm[0].x) * u;
+      const ty = rawNorm[0].y + (rawNorm[1].y - rawNorm[0].y) * u;
+      const bx = rawNorm[3].x + (rawNorm[2].x - rawNorm[3].x) * u;
+      const by = rawNorm[3].y + (rawNorm[2].y - rawNorm[3].y) * u;
       return { x: tx + (bx - tx) * v, y: ty + (by - ty) * v };
     }
 
-    let topPad = 0.035;
-    for (let step = 1; step <= 18; step++) {
+    // Verifikasi interior didominasi kertas terang & cukup mulus (tolak non-dokumen gelap/noise)
+    const interiorLuma = [];
+    let smoothCount = 0;
+    const smoothThresh = Math.max(12, meanMag * 1.15);
+    for (let iu = 1; iu <= 9; iu++) {
+      for (let iv = 1; iv <= 9; iv++) {
+        const pt = lerpQuad(iu / 10, iv / 10);
+        const ix = Math.round(pt.x * (w - 1));
+        const iy = Math.round(pt.y * (h - 1));
+        if (ix >= 0 && ix < w && iy >= 0 && iy < h) {
+          interiorLuma.push(blurred[iy * w + ix]);
+          if (mag[iy * w + ix] < smoothThresh) smoothCount++;
+        }
+      }
+    }
+    if (interiorLuma.length < 25) return null;
+    interiorLuma.sort((a, b) => a - b);
+    const p70Luma = interiorLuma[Math.floor(interiorLuma.length * 0.7)];
+    if (p70Luma < 110 || smoothCount / interiorLuma.length < 0.40) return null;
+
+    // Estimasi kecerahan kertas di atas tepi atas tabel untuk mencari teks judul/header
+    const paperSamples = [];
+    for (let s = 1; s < 20; s++) {
+      const pt = lerpQuad(s / 20, -0.04);
+      const ix = Math.round(pt.x * (w - 1));
+      const iy = Math.round(pt.y * (h - 1));
+      if (ix >= 1 && ix < w - 1 && iy >= 1 && iy < h - 1) {
+        paperSamples.push(blurred[iy * w + ix]);
+      }
+    }
+    paperSamples.sort((a, b) => a - b);
+    const paperWhite =
+      paperSamples.length > 0
+        ? paperSamples[Math.floor(paperSamples.length * 0.8)]
+        : p70Luma;
+
+    // Pindai ke atas mengikuti perspektif tabel untuk mencakup judul & identitas laporan
+    const edgeThHdr = Math.max(8.0, meanMag * 1.1);
+    let lastInkStep = 0;
+    let blankStreak = 0;
+    for (let step = 2; step <= 34; step++) {
       const v = -step * 0.01;
-      let hits = 0;
-      for (let s = 1; s <= 24; s++) {
+      const pL = lerpQuad(0.10, v);
+      const pR = lerpQuad(0.90, v);
+      if (Math.min(pL.y, pR.y) < 0.03) break;
+      let inkHits = 0;
+      for (let s = 2; s <= 23; s++) {
         const pt = lerpQuad(s / 25, v);
-        const px = Math.round(pt.x * (w - 1));
-        const py = Math.round(pt.y * (h - 1));
-        if (px >= 2 && px < w - 2 && py >= 2 && py < h - 2 && mag[py * w + px] >= edgeThresh) {
-          hits++;
+        const ix = Math.round(pt.x * (w - 1));
+        const iy = Math.round(pt.y * (h - 1));
+        if (ix >= 2 && ix < w - 2 && iy >= 2 && iy < h - 2) {
+          if (paperWhite - blurred[iy * w + ix] >= 24 || mag[iy * w + ix] >= edgeThHdr) {
+            inkHits++;
+          }
         }
       }
-      if (hits >= 2) topPad = Math.max(topPad, step * 0.01 + 0.025);
-    }
-    topPad = Math.min(topPad, 0.16);
-
-    let leftPad = 0.025;
-    for (let step = 1; step <= 6; step++) {
-      const u = -step * 0.008;
-      let hits = 0;
-      for (let s = 1; s <= 20; s++) {
-        const pt = lerpQuad(u, s / 21);
-        const px = Math.round(pt.x * (w - 1));
-        const py = Math.round(pt.y * (h - 1));
-        if (px >= 2 && px < w - 2 && py >= 2 && py < h - 2 && mag[py * w + px] >= edgeThresh) {
-          hits++;
-        }
+      if (inkHits >= 2) {
+        lastInkStep = step;
+        blankStreak = 0;
+      } else if (lastInkStep > 0) {
+        blankStreak++;
+        if (blankStreak >= 5) break;
       }
-      if (hits >= 1) leftPad = Math.max(leftPad, step * 0.008 + 0.015);
     }
-    leftPad = Math.min(leftPad, 0.055);
 
+    let topPad = lastInkStep > 0 ? lastInkStep * 0.01 + 0.045 : 0.04;
+    const dyL = rawNorm[3].y - rawNorm[0].y;
+    const dyR = rawNorm[2].y - rawNorm[1].y;
+    // Batasi topPad secara seragam agar kemiringan tepi atas tidak terdistorsi oleh clamp
+    const maxTopL = (rawNorm[0].y - 0.012) / Math.max(0.1, dyL);
+    const maxTopR = (rawNorm[1].y - 0.012) / Math.max(0.1, dyR);
+    topPad = Math.max(0, Math.min(topPad, maxTopL, maxTopR, 0.28));
+
+    const leftPad = 0.025;
     const rightPad = 0.025;
-    const bottomPad = 0.045;
+    let botPad = 0.035;
+    const maxBotL = (0.992 - rawNorm[3].y) / Math.max(0.1, dyL);
+    const maxBotR = (0.992 - rawNorm[2].y) / Math.max(0.1, dyR);
+    botPad = Math.max(0, Math.min(botPad, maxBotL, maxBotR, 0.05));
 
     const expanded = [
       lerpQuad(-leftPad, -topPad),
       lerpQuad(1 + rightPad, -topPad),
-      lerpQuad(1 + rightPad, 1 + bottomPad),
-      lerpQuad(-leftPad, 1 + bottomPad)
+      lerpQuad(1 + rightPad, 1 + botPad),
+      lerpQuad(-leftPad, 1 + botPad)
     ].map((p) => ({ x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) }));
 
-    return isConvexQuad(expanded) ? expanded : normQuad;
+    if (!isConvexQuad(expanded)) return null;
+    const expArea = quadArea(expanded);
+    if (expArea < 0.45 || expArea > 0.995) return null;
+    return expanded;
   }
 
   /**
@@ -1257,8 +1564,10 @@
 
       const blurred = gaussianBlur3x3(gray, w, h);
 
-      // Gradien Sobel 3x3
+      // Gradien Sobel 3x3 (simpan |gx|, |gy|, dan magnitudo)
       const mag = new Float32Array(w * h);
+      const absGx = new Float32Array(w * h);
+      const absGy = new Float32Array(w * h);
       let sumMag = 0;
       const magHist = new Uint32Array(256);
       for (let y = 1; y < h - 1; y++) {
@@ -1272,10 +1581,13 @@
           const bl = blurred[row + w + x - 1];
           const bc = blurred[row + w + x];
           const br = blurred[row + w + x + 1];
-          const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
-          const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
-          const m = Math.hypot(gx, gy) * 0.25;
-          mag[row + x] = m;
+          const gx = (-tl + tr - 2 * ml + 2 * mr - bl + br) * 0.25;
+          const gy = (-tl - 2 * tc - tr + bl + 2 * bc + br) * 0.25;
+          const m = Math.hypot(gx, gy);
+          const idx = row + x;
+          absGx[idx] = Math.abs(gx);
+          absGy[idx] = Math.abs(gy);
+          mag[idx] = m;
           sumMag += m;
           magHist[m >= 255 ? 255 : m | 0]++;
         }
@@ -1340,7 +1652,6 @@
       const edgeSupportThresh = Math.max(10, meanMag * 1.35);
 
       let bestConfident = null;
-      let bestTiltedForm = null;
       let bestFallback = null;
 
       for (const pxQuad of candidates) {
@@ -1472,43 +1783,19 @@
             bestConfident = { corners: normQuad, score };
           }
         }
-
-        // Pass 2: Formulir/tabel dominan hampir penuh frame & miring (kontras tepi kertas rendah)
-        const maxSkew = Math.max(
-          Math.abs(normQuad[0].x - normQuad[3].x),
-          Math.abs(normQuad[1].x - normQuad[2].x),
-          Math.abs(normQuad[0].y - normQuad[1].y),
-          Math.abs(normQuad[3].y - normQuad[2].y)
-        );
-        const isDominantTiltedForm =
-          areaRatio >= 0.55 &&
-          areaRatio <= 0.96 &&
-          minSide >= minEdgeLen &&
-          oppRatio1 >= 0.55 &&
-          oppRatio2 >= 0.55 &&
-          minAngleDeg >= 65 &&
-          maxAngleDeg <= 115 &&
-          strongSides >= 3 &&
-          avgSupport >= 0.55 &&
-          maxSkew >= 0.018;
-
-        if (isDominantTiltedForm) {
-          const expanded = expandTiltedFormQuad(normQuad, mag, w, h, edgeSupportThresh);
-          const expArea = quadArea(expanded);
-          if (expArea >= 0.55 && expArea <= 0.98) {
-            if (!bestTiltedForm || score > bestTiltedForm.score) {
-              bestTiltedForm = { corners: expanded, score };
-            }
-          }
-        }
       }
 
       if (bestConfident) {
         return { confident: true, corners: bestConfident.corners };
       }
-      if (bestTiltedForm) {
-        return { confident: true, corners: bestTiltedForm.corners };
+
+      // Pass 2: Strategi C — Deteksi garis lurus terarah (Hough + WLS) untuk formulir/tabel
+      // hampir-penuh-frame atau di atas latar seputih kertas
+      const gridQuad = detectLineGridQuad(blurred, absGx, absGy, mag, meanMag, w, h);
+      if (gridQuad) {
+        return { confident: true, corners: gridQuad };
       }
+
       if (bestFallback) {
         return { confident: false, corners: bestFallback.corners };
       }
@@ -2294,18 +2581,8 @@
     try {
       await nextFrame();
       const { jsPDF } = window.jspdf;
-      const doc = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-        compress: true
-      });
-
-      const pageW = doc.internal.pageSize.getWidth();  // 210 mm
-      const pageH = doc.internal.pageSize.getHeight(); // 297 mm
-      const margin = 8;
-      const maxW = pageW - margin * 2;
-      const maxH = pageH - margin * 2;
+      let doc = null;
+      const margin = 5;
 
       for (let idx = 0; idx < state.pages.length; idx++) {
         setLoading(
@@ -2321,7 +2598,22 @@
           preset.quality
         );
 
-        if (idx > 0) doc.addPage();
+        const orientation = rendered.width > rendered.height ? 'landscape' : 'portrait';
+        if (!doc) {
+          doc = new jsPDF({
+            orientation,
+            unit: 'mm',
+            format: 'a4',
+            compress: true
+          });
+        } else {
+          doc.addPage('a4', orientation);
+        }
+
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        const maxW = pageW - margin * 2;
+        const maxH = pageH - margin * 2;
 
         const imgRatio = rendered.width / rendered.height;
         let drawW = maxW;
