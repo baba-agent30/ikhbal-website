@@ -1,5 +1,5 @@
 {
-  "updated_at": "08 Des 2026, 11:57 WIB",
+  "updated_at": "08 Des 2026, 14:46 WIB",
   "agents": [
     {
       "name": "Mark",
@@ -20,10 +20,10 @@
     {
       "name": "Tesla",
       "role": "Artikel Blog",
-      "slot": "",
-      "status": "pending",
-      "detail": "",
-      "url": ""
+      "slot": "10:00",
+      "status": "done",
+      "detail": "Publish",
+      "url": "https://updatefaktazf.blogspot.com/2026/12/derinkuyu-kota-bawah-tanah-18-lantai.html"
     },
     {
       "name": "Newton",
@@ -55,8 +55,8 @@
     },
     {
       "label": "Artikel blog",
-      "status": "pending",
-      "note": "Menunggu jadwal"
+      "status": "done",
+      "note": "Publish"
     },
     {
       "label": "Video FP siang",
