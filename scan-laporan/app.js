@@ -530,6 +530,243 @@
     return { base, corners: outCorners, warped };
   }
 
+
+  /**
+   * Koreksi perspektif dari garis-garis tabel/form (titik hilang / vanishing point).
+   * Dipakai saat tepi kertas tidak terlihat (kertas memenuhi frame) sehingga kotak biasa
+   * hanya bisa memutar, tidak bisa meluruskan foto yang diambil dari sudut miring.
+   * Mengembalikan 4 sudut normalisasi [KiAt, KaAt, KaBw, KiBw] atau null bila tidak yakin.
+   */
+  function refineQuadByRulings(srcCanvas) {
+    try {
+      const EDGE = 800;
+      const sc = Math.min(1, EDGE / Math.max(srcCanvas.width, srcCanvas.height));
+      const w = Math.max(64, Math.round(srcCanvas.width * sc));
+      const h = Math.max(64, Math.round(srcCanvas.height * sc));
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const cctx = cv.getContext('2d', { willReadFrequently: true });
+      cctx.drawImage(srcCanvas, 0, 0, w, h);
+      const rgba = cctx.getImageData(0, 0, w, h).data;
+      const gray = new Float32Array(w * h);
+      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+        gray[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+      }
+      const g = gaussianBlur3x3(gray, w, h);
+
+      // Gradien Sobel + ambang 7% teratas
+      const gxA = new Float32Array(w * h);
+      const gyA = new Float32Array(w * h);
+      const mag = new Float32Array(w * h);
+      const hist = new Uint32Array(256);
+      let cnt = 0;
+      for (let y = 1; y < h - 1; y++) {
+        const row = y * w;
+        for (let x = 1; x < w - 1; x++) {
+          const tl = g[row - w + x - 1], tc = g[row - w + x], tr = g[row - w + x + 1];
+          const ml = g[row + x - 1], mr = g[row + x + 1];
+          const bl = g[row + w + x - 1], bc = g[row + w + x], br = g[row + w + x + 1];
+          const gx = (-tl + tr - 2 * ml + 2 * mr - bl + br) * 0.25;
+          const gy = (-tl - 2 * tc - tr + bl + 2 * bc + br) * 0.25;
+          const m = Math.hypot(gx, gy);
+          gxA[row + x] = gx;
+          gyA[row + x] = gy;
+          mag[row + x] = m;
+          hist[m >= 255 ? 255 : m | 0]++;
+          cnt++;
+        }
+      }
+      let th = 255;
+      for (let acc = 0, b = 255; b >= 0; b--) {
+        acc += hist[b];
+        if (acc >= cnt * 0.07) { th = b; break; }
+      }
+      th = Math.max(th, 6);
+
+      const hx = [], hy = [], vx = [], vy = [];
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = y * w + x;
+          if (mag[i] < th) continue;
+          const ax = Math.abs(gxA[i]);
+          const ay = Math.abs(gyA[i]);
+          if (ay > 1.4 * ax) { hx.push(x); hy.push(y); }
+          else if (ax > 1.4 * ay) { vx.push(x); vy.push(y); }
+        }
+      }
+      if (hx.length < 400 || vx.length < 400) return null;
+
+      const S = Math.max(w, h);
+      const DEG = Math.PI / 180;
+
+      // Cari sudut garis terbaik dalam satu strip; kembalikan { t: tan(sudut), wgt } atau null
+      function bestAngle(px, py, idxs, isHoriz, loDeg, hiDeg, stepDeg) {
+        const bin = 1.5;
+        const off = S;
+        const nb = Math.ceil((S * 2.2) / bin) + 4;
+        const hh = new Float32Array(nb);
+        let best = -1, bestAng = 0, sum = 0, nAng = 0;
+        for (let a = loDeg; a <= hiDeg + 1e-9; a += stepDeg) {
+          const t = a * DEG;
+          const c = Math.cos(t), s2 = Math.sin(t);
+          hh.fill(0);
+          for (let k = 0; k < idxs.length; k++) {
+            const j = idxs[k];
+            const v = isHoriz ? py[j] * c - px[j] * s2 : px[j] * c - py[j] * s2;
+            hh[((v + off) / bin) | 0]++;
+          }
+          let sc2 = 0;
+          for (let b = 0; b < nb; b++) sc2 += hh[b] * hh[b];
+          sum += sc2;
+          nAng++;
+          if (sc2 > best) { best = sc2; bestAng = a; }
+        }
+        return { ang: bestAng, peak: best / (sum / nAng) };
+      }
+
+      // Strip-strip sepanjang sumbu: hasilkan sampel (posisi ternormalisasi, tan sudut, bobot)
+      function familySamples(px, py, isHoriz) {
+        const L = isHoriz ? h : w;
+        const O = isHoriz ? w : h;
+        const out = [];
+        for (let k = 0; k < 7; k++) {
+          const center = L * (0.14 + 0.12 * k);
+          const lo = center - L * 0.14;
+          const hi = center + L * 0.14;
+          let idxs = [];
+          for (let j = 0; j < px.length; j++) {
+            const ax = isHoriz ? py[j] : px[j];
+            const ot = isHoriz ? px[j] : py[j];
+            if (ax >= lo && ax <= hi && ot >= O * 0.04 && ot <= O * 0.96) idxs.push(j);
+          }
+          if (idxs.length < 150) continue;
+          if (idxs.length > 7000) {
+            const stride = Math.ceil(idxs.length / 7000);
+            idxs = idxs.filter((_, q) => q % stride === 0);
+          }
+          const coarse = bestAngle(px, py, idxs, isHoriz, -10, 10, 0.25);
+          if (!coarse || coarse.peak < 1.5) continue;
+          const fine = bestAngle(px, py, idxs, isHoriz, coarse.ang - 0.4, coarse.ang + 0.4, 0.05);
+          out.push({
+            pos: (center - L / 2) / S,
+            t: Math.tan(fine.ang * DEG),
+            wgt: Math.min(coarse.peak, 12)
+          });
+        }
+        return out;
+      }
+
+      // Regresi linear berbobot t = a + b * pos
+      function fitLine(samples) {
+        if (samples.length < 3) return null;
+        let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+        for (const q of samples) {
+          sw += q.wgt; sx += q.wgt * q.pos; sy += q.wgt * q.t;
+          sxx += q.wgt * q.pos * q.pos; sxy += q.wgt * q.pos * q.t;
+        }
+        const den = sw * sxx - sx * sx;
+        if (Math.abs(den) < 1e-9) return null;
+        const b = (sw * sxy - sx * sy) / den;
+        const a = (sy - b * sx) / sw;
+        let err = 0;
+        for (const q of samples) err += q.wgt * Math.pow(q.t - (a + b * q.pos), 2);
+        return { a, b, rms: Math.sqrt(err / sw) };
+      }
+
+      const fh = fitLine(familySamples(hx, hy, true));
+      const fv = fitLine(familySamples(vx, vy, false));
+      if (!fh || !fv) return null;
+      if (fh.rms > 0.03 || fv.rms > 0.03) return null;
+      if (Math.abs(fh.b) > 1.5 || Math.abs(fv.b) > 1.5) return null;
+      if (Math.abs(fh.a) > 0.25 || Math.abs(fv.a) > 0.25) return null;
+
+      // Titik hilang homogen (koordinat berpusat di tengah, dinormalisasi oleh S)
+      const vh = [-1, -fh.a, fh.b];
+      const vvp = [-fv.a, -1, fv.b];
+      const l = [
+        vh[1] * vvp[2] - vh[2] * vvp[1],
+        vh[2] * vvp[0] - vh[0] * vvp[2],
+        vh[0] * vvp[1] - vh[1] * vvp[0]
+      ];
+      if (Math.abs(l[2]) < 1e-4) return null;
+      const p = l[0] / l[2];
+      const q = l[1] / l[2];
+
+      let dh = [vh[0], vh[1]];
+      let dv = [vvp[0], vvp[1]];
+      const nh = Math.hypot(dh[0], dh[1]);
+      const nv = Math.hypot(dv[0], dv[1]);
+      dh = [dh[0] / nh, dh[1] / nh];
+      dv = [dv[0] / nv, dv[1] / nv];
+      if (dh[0] < 0) dh = [-dh[0], -dh[1]];
+      if (dv[1] < 0) dv = [-dv[0], -dv[1]];
+      if (Math.abs(dh[0] * dv[0] + dh[1] * dv[1]) > 0.35) return null;
+      const det = dh[0] * dv[1] - dv[0] * dh[1];
+      if (det < 0.5) return null;
+      const A00 = dv[1] / det, A01 = -dv[0] / det;
+      const A10 = -dh[1] / det, A11 = dh[0] / det;
+
+      const mapPt = (u, v) => {
+        const W = p * u + q * v + 1;
+        return { x: (A00 * u + A01 * v) / W, y: (A10 * u + A11 * v) / W, W };
+      };
+      const hw = w / 2 / S, hhf = h / 2 / S;
+      const TL = mapPt(-hw, -hhf), TR = mapPt(hw, -hhf), BR = mapPt(hw, hhf), BL = mapPt(-hw, hhf);
+      if ([TL, TR, BR, BL].some((c) => c.W < 0.25)) return null;
+
+      // Crop mengikuti isi (titik tepi kuat) di ruang hasil koreksi, bukan kotak terdalam frame,
+      // supaya kolom pinggir tidak terpotong dan margin kosong tidak berlebihan.
+      const ex = [], ey = [];
+      const strideAll = Math.max(1, Math.ceil((hx.length + vx.length) / 20000));
+      const addPts = (px, py) => {
+        for (let j = 0; j < px.length; j += strideAll) {
+          const r = mapPt((px[j] - w / 2) / S, (py[j] - h / 2) / S);
+          if (r.W > 0.25) { ex.push(r.x); ey.push(r.y); }
+        }
+      };
+      addPts(hx, hy);
+      addPts(vx, vy);
+      if (ex.length < 400) return null;
+      ex.sort((a, b) => a - b);
+      ey.sort((a, b) => a - b);
+      const at = (arr, f) => arr[Math.min(arr.length - 1, Math.floor(arr.length * f))];
+      let left = at(ex, 0.01), right = at(ex, 0.99);
+      let top = at(ey, 0.035), bottom = at(ey, 0.99);
+      const mx = (right - left) * 0.03, my = (bottom - top) * 0.03;
+      left -= mx; right += mx; top -= my; bottom += my;
+      left = Math.max(left, Math.min(TL.x, BL.x));
+      right = Math.min(right, Math.max(TR.x, BR.x));
+      top = Math.max(top, Math.min(TL.y, TR.y));
+      bottom = Math.min(bottom, Math.max(BL.y, BR.y));
+      if (right - left < 0.2 || bottom - top < 0.2) return null;
+
+      // Invers H = [[A00,A01,0],[A10,A11,0],[p,q,1]]
+      const m = [A00, A01, 0, A10, A11, 0, p, q, 1];
+      const d =
+        m[0] * (m[4] * m[8] - m[5] * m[7]) -
+        m[1] * (m[3] * m[8] - m[5] * m[6]) +
+        m[2] * (m[3] * m[7] - m[4] * m[6]);
+      if (Math.abs(d) < 1e-9) return null;
+      const inv = [
+        (m[4] * m[8] - m[5] * m[7]) / d, (m[2] * m[7] - m[1] * m[8]) / d, (m[1] * m[5] - m[2] * m[4]) / d,
+        (m[5] * m[6] - m[3] * m[8]) / d, (m[0] * m[8] - m[2] * m[6]) / d, (m[2] * m[3] - m[0] * m[5]) / d,
+        (m[3] * m[7] - m[4] * m[6]) / d, (m[1] * m[6] - m[0] * m[7]) / d, (m[0] * m[4] - m[1] * m[3]) / d
+      ];
+      const back = (X, Y) => {
+        const W = inv[6] * X + inv[7] * Y + inv[8];
+        const u = (inv[0] * X + inv[1] * Y + inv[2]) / W;
+        const v = (inv[3] * X + inv[4] * Y + inv[5]) / W;
+        return { x: (u * S + w / 2) / w, y: (v * S + h / 2) / h };
+      };
+      const quad = [back(left, top), back(right, top), back(right, bottom), back(left, bottom)];
+      if (!isConvexQuad(quad)) return null;
+      return quad;
+    } catch (err) {
+      return null;
+    }
+  }
+
   function createPageFromCanvas(canvas) {
     const detection = detectDocumentQuad(canvas);
     let corners = defaultCorners();
@@ -540,11 +777,21 @@
 
     // Kandidat yang sudah lolos validasi pra-warp dicoba berurutan; masing-masing masih harus
     // lolos validasi PASCA-warp (kemiringan garis pada hasil). Bila semua gagal -> full-frame.
-    const candidates = Array.isArray(detection.candidates) ? detection.candidates : [];
+    const candidates = Array.isArray(detection.candidates) ? detection.candidates.slice() : [];
+    // Tepi kertas tidak terlihat (kertas memenuhi frame): kotak lurus saja tidak cukup untuk foto
+    // miring, jadi coba koreksi perspektif dari garis tabel lebih dulu.
+    const dSides = detection.info && detection.info.D && detection.info.D.sides;
+    const noPaperEdges =
+      candidates.length === 0 ||
+      (candidates[0].source === 'D' && dSides && !dSides.top && !dSides.bottom && !dSides.left && !dSides.right);
+    if (noPaperEdges) {
+      const rq = refineQuadByRulings(canvas);
+      if (rq) candidates.unshift({ source: 'R', corners: rq, score: 20 });
+    }
     for (const cand of candidates) {
       let prepared = null;
       try {
-        prepared = prepareQuadForWarp(canvas, cand.corners, detection.paperInfo);
+        prepared = prepareQuadForWarp(canvas, cand.corners, cand.source === 'R' ? null : detection.paperInfo);
       } catch {
         prepared = null;
       }
