@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-10T04:57:18.242111Z",
+  "generated_at": "2026-12-10T12:01:09.333056Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-10T04:57:18.242111Z",
-    "active_task": "Video quotes FP (siang)"
+    "heartbeat_at": "2026-12-10T12:01:09.333056Z",
+    "active_task": "Video quotes FP (malam)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 5.6,
-    "memory_used_bytes": 6607904768,
+    "cpu_percent": 15.1,
+    "memory_used_bytes": 1562218496,
     "memory_total_bytes": 8386400256,
-    "disk_used_bytes": 56676352,
+    "disk_used_bytes": 903344128,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 443,
+    "uptime_seconds": 1731,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -72,16 +72,24 @@
       "id": "cron-5",
       "title": "Video quotes FP (malam)",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Tayang",
+      "url": "https://www.facebook.com/reel/1851546002636940/",
+      "slot": "19:00"
     }
   ],
   "events": [
+    {
+      "id": "evt-20261210120120",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (malam)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/1851546002636940/",
+      "occurred_at": "2026-12-10T12:01:20.463198Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261210045728",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/1963405511287624/",
       "occurred_at": "2026-11-26T04:57:33.082623Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261126032005",
-      "type": "task",
-      "title": "Cron 'Artikel blog harian' Selesai",
-      "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/burung-hantu-memutar-kepala-270-derajat-rahasia-leher.html",
-      "occurred_at": "2026-11-26T03:20:05.762854Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 60,
+      "progress_percent": 80,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "5.6%",
+      "value": "15.1%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "78.8%",
+      "value": "18.6%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
