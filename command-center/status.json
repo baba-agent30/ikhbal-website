@@ -1,5 +1,5 @@
 {
-  "updated_at": "12 Des 2026, 10:01 WIB",
+  "updated_at": "12 Des 2026, 12:01 WIB",
   "agents": [
     {
       "name": "Mark",
@@ -28,10 +28,10 @@
     {
       "name": "Newton",
       "role": "Video Siang",
-      "slot": "",
-      "status": "pending",
-      "detail": "",
-      "url": ""
+      "slot": "12:00",
+      "status": "done",
+      "detail": "Tayang",
+      "url": "https://www.facebook.com/reel/1761820645548611/"
     },
     {
       "name": "Edison",
@@ -60,8 +60,8 @@
     },
     {
       "label": "Video FP siang",
-      "status": "pending",
-      "note": "Menunggu jadwal"
+      "status": "done",
+      "note": "Tayang"
     },
     {
       "label": "Video FP malam",
