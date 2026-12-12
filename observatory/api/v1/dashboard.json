@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-12T03:01:59.852536Z",
+  "generated_at": "2026-12-12T05:01:50.802524Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-12T03:01:59.852536Z",
-    "active_task": "Artikel blog harian"
+    "heartbeat_at": "2026-12-12T05:01:50.802524Z",
+    "active_task": "Video quotes FP (siang)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 14.8,
-    "memory_used_bytes": 7970824192,
-    "memory_total_bytes": 8387436544,
-    "disk_used_bytes": 868438016,
+    "cpu_percent": 2.5,
+    "memory_used_bytes": 6778195968,
+    "memory_total_bytes": 8386400256,
+    "disk_used_bytes": 838176768,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 3044,
+    "uptime_seconds": 469,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -60,13 +60,13 @@
       "id": "cron-4",
       "title": "Video quotes FP (siang)",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Tayang",
+      "url": "https://www.facebook.com/reel/1761820645548611/",
+      "slot": "12:00"
     },
     {
       "id": "cron-5",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20261212050200",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (siang)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/1761820645548611/",
+      "occurred_at": "2026-12-12T05:02:00.168584Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261212030210",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/paradoks-fermi-kenapa-belum-menemukan-alien.html",
       "occurred_at": "2026-11-28T04:42:13.744128Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261127235753",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (pagi)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/2050427005445215/",
-      "occurred_at": "2026-11-27T23:57:53.268823Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 40,
+      "progress_percent": 60,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "14.8%",
+      "value": "2.5%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "95.0%",
+      "value": "80.8%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
