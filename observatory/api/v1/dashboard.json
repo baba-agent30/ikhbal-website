@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-12T23:59:32.880648Z",
+  "generated_at": "2026-12-13T03:03:22.264507Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-12T23:59:32.880648Z",
-    "active_task": "Video quotes FP (pagi)"
+    "heartbeat_at": "2026-12-13T03:03:22.264507Z",
+    "active_task": "Artikel blog harian"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 13.4,
-    "memory_used_bytes": 6705111040,
+    "cpu_percent": 17.1,
+    "memory_used_bytes": 7336087552,
     "memory_total_bytes": 8386400256,
-    "disk_used_bytes": 96116736,
+    "disk_used_bytes": 58707968,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 348,
+    "uptime_seconds": 507,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -48,13 +48,13 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Publish",
+      "url": "https://updatefaktazf.blogspot.com/2026/12/cara-kerja-headphone-anc-menghapus-suara-dengan-suara.html",
+      "slot": "10:00"
     },
     {
       "id": "cron-4",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20261213030334",
+      "type": "task",
+      "title": "Cron 'Artikel blog harian' Selesai",
+      "description": "Publish — https://updatefaktazf.blogspot.com/2026/12/cara-kerja-headphone-anc-menghapus-suara-dengan-suara.html",
+      "occurred_at": "2026-12-13T03:03:34.479638Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261212235941",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/2259442704997601/",
       "occurred_at": "2026-11-28T12:02:39.113404Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261128045728",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (siang)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/41415665214699009/",
-      "occurred_at": "2026-11-28T04:57:28.761388Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 20,
+      "progress_percent": 40,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "13.4%",
+      "value": "17.1%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "80.0%",
+      "value": "87.5%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
