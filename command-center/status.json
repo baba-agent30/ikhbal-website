@@ -1,5 +1,5 @@
 {
-  "updated_at": "14 Des 2026, 10:03 WIB",
+  "updated_at": "14 Des 2026, 11:57 WIB",
   "agents": [
     {
       "name": "Mark",
@@ -28,9 +28,9 @@
     {
       "name": "Newton",
       "role": "Video Siang",
-      "slot": "",
-      "status": "pending",
-      "detail": "",
+      "slot": "12:00",
+      "status": "failed",
+      "detail": "Publish gagal 2x HTTP 500 Graph API",
       "url": ""
     },
     {
@@ -60,8 +60,8 @@
     },
     {
       "label": "Video FP siang",
-      "status": "pending",
-      "note": "Menunggu jadwal"
+      "status": "failed",
+      "note": "Publish gagal 2x HTTP 500 Graph API"
     },
     {
       "label": "Video FP malam",
