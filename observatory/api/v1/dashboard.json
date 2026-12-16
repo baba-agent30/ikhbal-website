@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-15T12:07:22.855288Z",
+  "generated_at": "2026-12-16T03:08:39.468571Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-15T12:07:22.855288Z",
-    "active_task": "Video quotes FP (malam)"
+    "heartbeat_at": "2026-12-16T03:08:39.468571Z",
+    "active_task": "Artikel blog harian"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 6.3,
-    "memory_used_bytes": 7164035072,
-    "memory_total_bytes": 8386400256,
-    "disk_used_bytes": 849911808,
+    "cpu_percent": 18.0,
+    "memory_used_bytes": 6548217856,
+    "memory_total_bytes": 8386375680,
+    "disk_used_bytes": 63475712,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 776,
+    "uptime_seconds": 1067,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -24,13 +24,13 @@
       "id": "cron-1",
       "title": "Video quotes FP (pagi)",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1841984070055364/",
-      "slot": "07:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     },
     {
       "id": "cron-2",
@@ -53,35 +53,43 @@
       "progress_percent": 100,
       "priority": "medium",
       "detail": "Publish",
-      "url": "https://updatefaktazf.blogspot.com/2026/12/naskah-voynich-buku-600-tahun-belum-terbaca.html",
+      "url": "https://updatefaktazf.blogspot.com/2026/12/beton-romawi-memperbaiki-retakan-sendiri.html",
       "slot": "10:00"
     },
     {
       "id": "cron-4",
       "title": "Video quotes FP (siang)",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/4595509897384112/",
-      "slot": "12:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     },
     {
       "id": "cron-5",
       "title": "Video quotes FP (malam)",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1125666533859550/",
-      "slot": "19:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     }
   ],
   "events": [
+    {
+      "id": "evt-20261216030849",
+      "type": "task",
+      "title": "Cron 'Artikel blog harian' Selesai",
+      "description": "Publish — https://updatefaktazf.blogspot.com/2026/12/beton-romawi-memperbaiki-retakan-sendiri.html",
+      "occurred_at": "2026-12-16T03:08:49.313604Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261215120733",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/mekanisme-antikythera-komputer-yunani-kuno-peramal-gerhana.html",
       "occurred_at": "2026-12-01T03:33:24.426996Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261201031301",
-      "type": "task",
-      "title": "Cron 'Artikel blog harian' Selesai",
-      "description": "Publish — https://updatefaktazf.blogspot.com/2026/11/mekanisme-antikythera-komputer-yunani-kuno-peramal-gerhana.html",
-      "occurred_at": "2026-12-01T03:13:01.032755Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 80,
+      "progress_percent": 20,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "6.3%",
+      "value": "18.0%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "85.4%",
+      "value": "78.1%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
