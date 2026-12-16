@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-16T05:01:56.847638Z",
+  "generated_at": "2026-12-16T12:04:36.499745Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-16T05:01:56.847638Z",
-    "active_task": "Video quotes FP (siang)"
+    "heartbeat_at": "2026-12-16T12:04:36.499745Z",
+    "active_task": "Video quotes FP (malam)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 1.9,
-    "memory_used_bytes": 7643938816,
-    "memory_total_bytes": 8386375680,
-    "disk_used_bytes": 143507456,
+    "cpu_percent": 2.5,
+    "memory_used_bytes": 3079716864,
+    "memory_total_bytes": 8387411968,
+    "disk_used_bytes": 115306496,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 1008,
+    "uptime_seconds": 4793,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -72,16 +72,24 @@
       "id": "cron-5",
       "title": "Video quotes FP (malam)",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Tayang",
+      "url": "https://www.facebook.com/reel/1537465918359058/",
+      "slot": "19:00"
     }
   ],
   "events": [
+    {
+      "id": "evt-20261216120447",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (malam)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/1537465918359058/",
+      "occurred_at": "2026-12-16T12:04:47.718060Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261216050205",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/986974480782457/",
       "occurred_at": "2026-12-01T12:02:18.631400Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261201045759",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (siang)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/1506719854662427/",
-      "occurred_at": "2026-12-01T04:57:59.684050Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 40,
+      "progress_percent": 60,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "1.9%",
+      "value": "2.5%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "91.1%",
+      "value": "36.7%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
