@@ -1,13 +1,13 @@
 {
-  "updated_at": "15 Des 2026, 19:07 WIB",
+  "updated_at": "16 Des 2026, 10:08 WIB",
   "agents": [
     {
       "name": "Mark",
       "role": "Video Pagi",
-      "slot": "07:00",
-      "status": "done",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1841984070055364/"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     },
     {
       "name": "Einstein",
@@ -23,30 +23,30 @@
       "slot": "10:00",
       "status": "done",
       "detail": "Publish",
-      "url": "https://updatefaktazf.blogspot.com/2026/12/naskah-voynich-buku-600-tahun-belum-terbaca.html"
+      "url": "https://updatefaktazf.blogspot.com/2026/12/beton-romawi-memperbaiki-retakan-sendiri.html"
     },
     {
       "name": "Newton",
       "role": "Video Siang",
-      "slot": "12:00",
-      "status": "done",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/4595509897384112/"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     },
     {
       "name": "Edison",
       "role": "Video Malam",
-      "slot": "19:00",
-      "status": "done",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1125666533859550/"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     }
   ],
   "board": [
     {
       "label": "Video FP pagi",
-      "status": "done",
-      "note": "Tayang"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Produk digital",
@@ -60,13 +60,13 @@
     },
     {
       "label": "Video FP siang",
-      "status": "done",
-      "note": "Tayang"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Video FP malam",
-      "status": "done",
-      "note": "Tayang"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Novel Fizzo",
