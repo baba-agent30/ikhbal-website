@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-22T12:04:17.216574Z",
+  "generated_at": "2026-12-22T23:59:21.629291Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-22T12:04:17.216574Z",
-    "active_task": "Video quotes FP (malam)"
+    "heartbeat_at": "2026-12-22T23:59:21.629291Z",
+    "active_task": "Video quotes FP (pagi)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 25.8,
-    "memory_used_bytes": 2764869632,
+    "cpu_percent": 4.3,
+    "memory_used_bytes": 2424094720,
     "memory_total_bytes": 8386322432,
-    "disk_used_bytes": 896180224,
+    "disk_used_bytes": 843407360,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 4061,
+    "uptime_seconds": 905,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -29,7 +29,7 @@
       "progress_percent": 100,
       "priority": "medium",
       "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1086105784548953/",
+      "url": "https://www.facebook.com/reel/1002313469627555/",
       "slot": "07:00"
     },
     {
@@ -48,40 +48,48 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Publish",
-      "url": "https://updatefaktazf.blogspot.com/2026/12/kenapa-merinding-dingin-takut-musik.html",
-      "slot": "10:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     },
     {
       "id": "cron-4",
       "title": "Video quotes FP (siang)",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1729560205257804/",
-      "slot": "12:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     },
     {
       "id": "cron-5",
       "title": "Video quotes FP (malam)",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1706067301024078/",
-      "slot": "19:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     }
   ],
   "events": [
+    {
+      "id": "evt-20261222235930",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (pagi)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/1002313469627555/",
+      "occurred_at": "2026-12-22T23:59:30.502194Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261222120426",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/1897971641086062/",
       "occurred_at": "2026-12-07T23:59:22.516755Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261207120245",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (malam)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/2366235727497848/",
-      "occurred_at": "2026-12-07T12:02:45.309113Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 80,
+      "progress_percent": 20,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "25.8%",
+      "value": "4.3%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "33.0%",
+      "value": "28.9%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
