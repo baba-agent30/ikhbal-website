@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-23T12:07:33.796689Z",
+  "generated_at": "2026-12-23T23:59:11.606728Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-23T12:07:33.796689Z",
-    "active_task": "Video quotes FP (malam)"
+    "heartbeat_at": "2026-12-23T23:59:11.606728Z",
+    "active_task": "Video quotes FP (pagi)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 39.0,
-    "memory_used_bytes": 7924690944,
-    "memory_total_bytes": 8387358720,
-    "disk_used_bytes": 875618304,
+    "cpu_percent": 1.9,
+    "memory_used_bytes": 2427416576,
+    "memory_total_bytes": 8386322432,
+    "disk_used_bytes": 838447104,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 1697,
+    "uptime_seconds": 841,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -29,7 +29,7 @@
       "progress_percent": 100,
       "priority": "medium",
       "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1002313469627555/",
+      "url": "https://www.facebook.com/reel/1724616689030770/",
       "slot": "07:00"
     },
     {
@@ -48,40 +48,48 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Publish",
-      "url": "https://updatefaktazf.blogspot.com/2026/12/salar-de-uyuni-cermin-terbesar-dunia.html",
-      "slot": "10:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     },
     {
       "id": "cron-4",
       "title": "Video quotes FP (siang)",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1183994044567548/",
-      "slot": "12:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     },
     {
       "id": "cron-5",
       "title": "Video quotes FP (malam)",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1808264620405760/",
-      "slot": "19:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     }
   ],
   "events": [
+    {
+      "id": "evt-20261223235922",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (pagi)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/1724616689030770/",
+      "occurred_at": "2026-12-23T23:59:22.166564Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261223120744",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/1702650701514396/",
       "occurred_at": "2026-12-08T23:57:45.121786Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261208120159",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (malam)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/1686951499838354/",
-      "occurred_at": "2026-12-08T12:01:59.253405Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 80,
+      "progress_percent": 20,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "39.0%",
+      "value": "1.9%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "94.5%",
+      "value": "28.9%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
