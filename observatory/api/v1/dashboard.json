@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-25T04:58:39.605385Z",
+  "generated_at": "2026-12-25T12:02:56.140341Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-25T04:58:39.605385Z",
-    "active_task": "Video quotes FP (siang)"
+    "heartbeat_at": "2026-12-25T12:02:56.140341Z",
+    "active_task": "Video quotes FP (malam)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 9.3,
-    "memory_used_bytes": 2409390080,
-    "memory_total_bytes": 8386322432,
-    "disk_used_bytes": 875458560,
+    "cpu_percent": 1.2,
+    "memory_used_bytes": 6685069312,
+    "memory_total_bytes": 8386326528,
+    "disk_used_bytes": 133685248,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 3920,
+    "uptime_seconds": 351,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -72,16 +72,24 @@
       "id": "cron-5",
       "title": "Video quotes FP (malam)",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Tayang",
+      "url": "https://www.facebook.com/reel/2441081846719797/",
+      "slot": "19:00"
     }
   ],
   "events": [
+    {
+      "id": "evt-20261225120304",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (malam)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/2441081846719797/",
+      "occurred_at": "2026-12-25T12:03:04.125194Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261225045853",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/1141279045481684/",
       "occurred_at": "2026-12-10T04:57:28.185939Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261210033345",
-      "type": "task",
-      "title": "Cron 'Artikel blog harian' Selesai",
-      "description": "Publish — https://updatefaktazf.blogspot.com/2026/12/kenapa-layar-sentuh-tidak-bekerja-saat-pakai-sarung-tangan.html",
-      "occurred_at": "2026-12-10T03:33:45.366131Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 60,
+      "progress_percent": 80,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "9.3%",
+      "value": "1.2%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "28.7%",
+      "value": "79.7%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
