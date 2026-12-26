@@ -1,5 +1,5 @@
 {
-  "updated_at": "26 Des 2026, 12:00 WIB",
+  "updated_at": "27 Des 2026, 06:59 WIB",
   "agents": [
     {
       "name": "Mark",
@@ -7,7 +7,7 @@
       "slot": "07:00",
       "status": "done",
       "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/2728097797608757/"
+      "url": "https://www.facebook.com/reel/1587220783235555/"
     },
     {
       "name": "Einstein",
@@ -20,18 +20,18 @@
     {
       "name": "Tesla",
       "role": "Artikel Blog",
-      "slot": "10:00",
-      "status": "done",
-      "detail": "Publish",
-      "url": "https://updatefaktazf.blogspot.com/2026/12/kenapa-namanya-bluetooth-raja-viking.html"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     },
     {
       "name": "Newton",
       "role": "Video Siang",
-      "slot": "12:00",
-      "status": "done",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/2715738392274241/"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     },
     {
       "name": "Edison",
@@ -55,13 +55,13 @@
     },
     {
       "label": "Artikel blog",
-      "status": "done",
-      "note": "Publish"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Video FP siang",
-      "status": "done",
-      "note": "Tayang"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Video FP malam",
