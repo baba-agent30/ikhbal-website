@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-28T04:58:17.784469Z",
+  "generated_at": "2026-12-28T23:57:51.951677Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-28T04:58:17.784469Z",
-    "active_task": "Video quotes FP (siang)"
+    "heartbeat_at": "2026-12-28T23:57:51.951677Z",
+    "active_task": "Video quotes FP (pagi)"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 5.6,
-    "memory_used_bytes": 6886805504,
-    "memory_total_bytes": 8387358720,
-    "disk_used_bytes": 838668288,
+    "cpu_percent": 1.2,
+    "memory_used_bytes": 1753214976,
+    "memory_total_bytes": 8386322432,
+    "disk_used_bytes": 839102464,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 836,
+    "uptime_seconds": 1096,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -29,7 +29,7 @@
       "progress_percent": 100,
       "priority": "medium",
       "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1730034038765630/",
+      "url": "https://www.facebook.com/reel/1287233410297164/",
       "slot": "07:00"
     },
     {
@@ -48,25 +48,25 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Publish",
-      "url": "https://updatefaktazf.blogspot.com/2026/12/mangrove-simpan-karbon-di-lumpur-karbon-biru.html",
-      "slot": "10:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     },
     {
       "id": "cron-4",
       "title": "Video quotes FP (siang)",
       "project": "Muse Daily Ops",
-      "status": "completed",
-      "completed": true,
-      "progress_percent": 100,
+      "status": "pending",
+      "completed": false,
+      "progress_percent": 0,
       "priority": "medium",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/2271929053722038/",
-      "slot": "12:00"
+      "detail": "",
+      "url": "",
+      "slot": ""
     },
     {
       "id": "cron-5",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20261228235803",
+      "type": "task",
+      "title": "Cron 'Video quotes FP (pagi)' Selesai",
+      "description": "Tayang — https://www.facebook.com/reel/1287233410297164/",
+      "occurred_at": "2026-12-28T23:58:03.448163Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261228045826",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Publish — https://updatefaktazf.blogspot.com/2026/12/cara-kerja-headphone-anc-menghapus-suara-dengan-suara.html",
       "occurred_at": "2026-12-13T03:03:34.479638Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261212235941",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (pagi)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/1658477455958089/",
-      "occurred_at": "2026-12-12T23:59:41.569571Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 60,
+      "progress_percent": 20,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "5.6%",
+      "value": "1.2%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "82.1%",
+      "value": "20.9%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
