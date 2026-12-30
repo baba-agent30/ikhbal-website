@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-30T00:02:31.499990Z",
+  "generated_at": "2026-12-30T03:06:32.990791Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2026-12-30T00:02:31.499990Z",
-    "active_task": "Video quotes FP (pagi)"
+    "heartbeat_at": "2026-12-30T03:06:32.990791Z",
+    "active_task": "Artikel blog harian"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 1.2,
-    "memory_used_bytes": 3495075840,
+    "cpu_percent": 27.8,
+    "memory_used_bytes": 7809241088,
     "memory_total_bytes": 8386322432,
-    "disk_used_bytes": 862011392,
+    "disk_used_bytes": 850735104,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 4629,
+    "uptime_seconds": 1179,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -48,13 +48,13 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Publish",
+      "url": "https://updatefaktazf.blogspot.com/2026/12/fast-radio-burst-magnetar-kilatan-miliaran-tahun.html",
+      "slot": "10:00"
     },
     {
       "id": "cron-4",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20261230030641",
+      "type": "task",
+      "title": "Cron 'Artikel blog harian' Selesai",
+      "description": "Publish — https://updatefaktazf.blogspot.com/2026/12/fast-radio-burst-magnetar-kilatan-miliaran-tahun.html",
+      "occurred_at": "2026-12-30T03:06:41.418782Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20261230000239",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Publish — https://updatefaktazf.blogspot.com/2026/12/kenapa-seminggu-7-hari-nama-hari-indonesia.html",
       "occurred_at": "2026-12-14T03:03:15.304603Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261214000020",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (pagi)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/2047259745968117/",
-      "occurred_at": "2026-12-14T00:00:20.801924Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 20,
+      "progress_percent": 40,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "1.2%",
+      "value": "27.8%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "41.7%",
+      "value": "93.1%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
