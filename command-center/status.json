@@ -1,5 +1,5 @@
 {
-  "updated_at": "29 Des 2026, 11:59 WIB",
+  "updated_at": "30 Des 2026, 07:02 WIB",
   "agents": [
     {
       "name": "Mark",
@@ -7,7 +7,7 @@
       "slot": "07:00",
       "status": "done",
       "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1287233410297164/"
+      "url": "https://www.facebook.com/reel/2598483253964653/"
     },
     {
       "name": "Einstein",
@@ -20,18 +20,18 @@
     {
       "name": "Tesla",
       "role": "Artikel Blog",
-      "slot": "10:00",
-      "status": "done",
-      "detail": "Publish",
-      "url": "https://updatefaktazf.blogspot.com/2026/12/cara-kerja-lift-counterweight-beban-lawan.html"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     },
     {
       "name": "Newton",
       "role": "Video Siang",
-      "slot": "12:00",
-      "status": "done",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/4190162831289888/"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     },
     {
       "name": "Edison",
@@ -55,13 +55,13 @@
     },
     {
       "label": "Artikel blog",
-      "status": "done",
-      "note": "Publish"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Video FP siang",
-      "status": "done",
-      "note": "Tayang"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Video FP malam",
