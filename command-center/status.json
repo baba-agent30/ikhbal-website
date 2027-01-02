@@ -1,5 +1,5 @@
 {
-  "updated_at": "01 Jan 2027, 11:59 WIB",
+  "updated_at": "02 Jan 2027, 07:00 WIB",
   "agents": [
     {
       "name": "Mark",
@@ -7,7 +7,7 @@
       "slot": "07:00",
       "status": "done",
       "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/1219594117328952/"
+      "url": "https://www.facebook.com/reel/3533668943487280/"
     },
     {
       "name": "Einstein",
@@ -20,18 +20,18 @@
     {
       "name": "Tesla",
       "role": "Artikel Blog",
-      "slot": "10:00",
-      "status": "done",
-      "detail": "Publish",
-      "url": "https://updatefaktazf.blogspot.com/2026/12/garis-nazca-dua-jenis-geoglif-fungsi-berbeda.html"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     },
     {
       "name": "Newton",
       "role": "Video Siang",
-      "slot": "12:00",
-      "status": "done",
-      "detail": "Tayang",
-      "url": "https://www.facebook.com/reel/2432361134243116/"
+      "slot": "",
+      "status": "pending",
+      "detail": "",
+      "url": ""
     },
     {
       "name": "Edison",
@@ -55,13 +55,13 @@
     },
     {
       "label": "Artikel blog",
-      "status": "done",
-      "note": "Publish"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Video FP siang",
-      "status": "done",
-      "note": "Tayang"
+      "status": "pending",
+      "note": "Menunggu jadwal"
     },
     {
       "label": "Video FP malam",
