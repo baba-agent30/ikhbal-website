@@ -1,21 +1,21 @@
 {
-  "generated_at": "2027-01-02T00:00:42.003932Z",
+  "generated_at": "2027-01-02T03:13:47.182844Z",
   "mode": "static-build",
   "agent": {
     "status": "online",
     "model": "Muse Spark",
     "runtime_id": "muse-vm",
-    "heartbeat_at": "2027-01-02T00:00:42.003932Z",
-    "active_task": "Video quotes FP (pagi)"
+    "heartbeat_at": "2027-01-02T03:13:47.182844Z",
+    "active_task": "Artikel blog harian"
   },
   "tokens": null,
   "resources": {
-    "cpu_percent": 0.6,
-    "memory_used_bytes": 6396411904,
-    "memory_total_bytes": 8386318336,
-    "disk_used_bytes": 38797312,
+    "cpu_percent": 38.7,
+    "memory_used_bytes": 8056537088,
+    "memory_total_bytes": 8387358720,
+    "disk_used_bytes": 850243584,
     "disk_total_bytes": 8053063680,
-    "uptime_seconds": 59,
+    "uptime_seconds": 2076,
     "source": "snapshot /proc saat build (VM ephemeral)",
     "note": "VM bersifat ephemeral (diganti berkala oleh runtime); angka ini snapshot sesaat, bukan monitoring kontinu."
   },
@@ -48,13 +48,13 @@
       "id": "cron-3",
       "title": "Artikel blog harian",
       "project": "Muse Daily Ops",
-      "status": "pending",
-      "completed": false,
-      "progress_percent": 0,
+      "status": "completed",
+      "completed": true,
+      "progress_percent": 100,
       "priority": "medium",
-      "detail": "",
-      "url": "",
-      "slot": ""
+      "detail": "Publish",
+      "url": "https://updatefaktazf.blogspot.com/2027/01/deja-vu-rasa-familiar-tanpa-ingatan.html",
+      "slot": "10:00"
     },
     {
       "id": "cron-4",
@@ -82,6 +82,14 @@
     }
   ],
   "events": [
+    {
+      "id": "evt-20270102031357",
+      "type": "task",
+      "title": "Cron 'Artikel blog harian' Selesai",
+      "description": "Publish — https://updatefaktazf.blogspot.com/2027/01/deja-vu-rasa-familiar-tanpa-ingatan.html",
+      "occurred_at": "2027-01-02T03:13:57.969711Z",
+      "source": "muse-cron"
+    },
     {
       "id": "evt-20270102000049",
       "type": "task",
@@ -553,14 +561,6 @@
       "description": "Tayang — https://www.facebook.com/reel/1537465918359058/",
       "occurred_at": "2026-12-16T12:04:47.718060Z",
       "source": "muse-cron"
-    },
-    {
-      "id": "evt-20261216050205",
-      "type": "task",
-      "title": "Cron 'Video quotes FP (siang)' Selesai",
-      "description": "Tayang — https://www.facebook.com/reel/1012464821475454/",
-      "occurred_at": "2026-12-16T05:02:05.454309Z",
-      "source": "muse-cron"
     }
   ],
   "projects": [
@@ -568,7 +568,7 @@
       "name": "Muse Daily Ops",
       "description": "5 cron harian: 3 video FP, produk digital, artikel blog",
       "status": "active",
-      "progress_percent": 20,
+      "progress_percent": 40,
       "task_count": 5
     }
   ],
@@ -588,13 +588,13 @@
     },
     {
       "name": "CPU VM (snapshot)",
-      "value": "0.6%",
+      "value": "38.7%",
       "source": "/proc/stat",
       "status": "OK"
     },
     {
       "name": "RAM VM (snapshot)",
-      "value": "76.3%",
+      "value": "96.1%",
       "source": "/proc/meminfo",
       "status": "OK"
     },
